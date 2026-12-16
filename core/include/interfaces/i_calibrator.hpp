@@ -1,0 +1,21 @@
+#pragma once
+
+#include "types.hpp"
+#include <opencv2/core.hpp>
+#include <vector>
+
+namespace robot_vision {
+
+class ICalibrator {
+public:
+    virtual ~ICalibrator() = default;
+    virtual void configure(const CameraIntrinsics& intrinsics, const PipelineConfig& cfg) = 0;
+    virtual std::vector<ArucoDetection> update(
+        const cv::Mat& bgr_frame,
+        const cv::Mat& disparity_map,
+        int64_t timestamp_ms) = 0;
+    virtual CalibrationState state() const = 0;
+    virtual float scaleFactor() const = 0;
+};
+
+} // namespace robot_vision

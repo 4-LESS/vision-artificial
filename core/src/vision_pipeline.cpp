@@ -1,0 +1,92 @@
+#include "vision_pipeline.hpp"
+
+#include <opencv2/imgproc.hpp>
+#include <algorithm>
+#include <chrono>
+#include <vector>
+
+namespace robot_vision {
+
+VisionPipeline::VisionPipeline(
+    std::unique_ptr<IDetector> detector,
+    std::unique_ptr<IDepthEstimator> depth_estimator,
+    std::unique_ptr<ICalibrator> calibrator,
+    const CameraIntrinsics& intrinsics,
+    const PipelineConfig& config)
+    : detector_(std::move(detector)),
+      depth_estimator_(std::move(depth_estimator)),
+      calibrator_(std::move(calibrator)),
+      intrinsics_(intrinsics),
+      config_(config) {
+    if (calibrator_) {
+        calibrator_->configure(intrinsics_, config_);
+    }
+}
+
+FrameTelemetry VisionPipeline::processFrame(
+    const cv::Mat& bgr_frame,
+    int64_t timestamp_ms,
+    cv::Mat* out_depth_vis) {
+    const auto t0 = std::chrono::steady_clock::now();
+
+    FrameTelemetry telemetry;
+    telemetry.timestamp_ms = timestamp_ms;
+    if (bgr_frame.empty()) return telemetry;
+
+    auto persons = detector_ ? detector_->detect(bgr_frame) : std::vector<PersonDetection>{};
+    cv::Mat disparity = depth_estimator_ ? depth_estimator_->estimate(bgr_frame) : cv::Mat{};
+    auto arucos = calibrator_ ? calibrator_->update(bgr_frame, disparity, timestamp_ms) : std::vector<ArucoDetection>{};
+
+    const float scale = calibrator_ ? calibrator_->scaleFactor() : 0.0f;
+    for (auto& p : persons) {
+        if (scale > 0.0f && !disparity.empty()) {
+            const float d_torso = sampleTorsoMedianDisparity(disparity, p);
+            if (d_torso > 1e-4f) {
+                p.z_meters = 1.0f / (scale * d_torso);
+            }
+        }
+    }
+
+    if (out_depth_vis != nullptr && !disparity.empty()) {
+        cv::Mat norm;
+        cv::normalize(disparity, norm, 0, 255, cv::NORM_MINMAX, CV_8UC1);
+        cv::applyColorMap(norm, *out_depth_vis, cv::COLORMAP_INFERNO);
+    }
+
+    const auto t1 = std::chrono::steady_clock::now();
+    telemetry.calibration_state = calibrator_ ? calibrator_->state() : CalibrationState::NEEDS_RECALIBRATION;
+    telemetry.scale_factor = scale;
+    telemetry.inference_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
+    telemetry.persons = std::move(persons);
+    telemetry.arucos = std::move(arucos);
+    return telemetry;
+}
+
+float VisionPipeline::sampleTorsoMedianDisparity(const cv::Mat& disparity_map, const PersonDetection& det) const {
+    const int w = disparity_map.cols;
+    const int h = disparity_map.rows;
+    const float crop = config_.torso_crop_ratio;
+
+    const int cx = static_cast<int>(det.u_norm * w);
+    const int cy = static_cast<int>(det.v_norm * h);
+    const int rw = std::max(1, static_cast<int>(det.width_norm * w * crop));
+    const int rh = std::max(1, static_cast<int>(det.height_norm * h * crop));
+
+    cv::Rect roi(cx - rw / 2, cy - rh / 2, rw, rh);
+    roi &= cv::Rect(0, 0, w, h);
+    if (roi.empty()) return 0.0f;
+
+    std::vector<float> vals;
+    vals.reserve(roi.area());
+    for (int y = roi.y; y < roi.y + roi.height; ++y) {
+        const float* row = disparity_map.ptr<float>(y);
+        for (int x = roi.x; x < roi.x + roi.width; ++x) {
+            if (row[x] > 1e-4f) vals.push_back(row[x]);
+        }
+    }
+    if (vals.empty()) return 0.0f;
+    std::nth_element(vals.begin(), vals.begin() + vals.size() / 2, vals.end());
+    return vals[vals.size() / 2];
+}
+
+} // namespace robot_vision
