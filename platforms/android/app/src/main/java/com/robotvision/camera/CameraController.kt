@@ -42,16 +42,38 @@ class CameraController(
     }
 
     private fun yuv420ToNv21(image: ImageProxy): ByteArray {
-        val yBuf = image.planes[0].buffer
-        val uBuf = image.planes[1].buffer
-        val vBuf = image.planes[2].buffer
-        val ySize = yBuf.remaining()
-        val uSize = uBuf.remaining()
-        val vSize = vBuf.remaining()
-        val nv21 = ByteArray(ySize + uSize + vSize)
-        yBuf.get(nv21, 0, ySize)
-        vBuf.get(nv21, ySize, vSize)
-        uBuf.get(nv21, ySize + vSize, uSize)
+        val w = image.width
+        val h = image.height
+        val nv21 = ByteArray(w * h * 3 / 2)
+
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+
+        val yBuf = yPlane.buffer
+        val yRowStride = yPlane.rowStride
+        var dstPos = 0
+        for (row in 0 until h) {
+            yBuf.position(row * yRowStride)
+            yBuf.get(nv21, dstPos, w)
+            dstPos += w
+        }
+
+        val uvHeight = h / 2
+        val uvWidth = w / 2
+        val uBuf = uPlane.buffer
+        val vBuf = vPlane.buffer
+        val uRowStride = uPlane.rowStride
+        val vRowStride = vPlane.rowStride
+        val uPixStride = uPlane.pixelStride
+        val vPixStride = vPlane.pixelStride
+
+        for (row in 0 until uvHeight) {
+            for (col in 0 until uvWidth) {
+                nv21[dstPos++] = vBuf.get(row * vRowStride + col * vPixStride)
+                nv21[dstPos++] = uBuf.get(row * uRowStride + col * uPixStride)
+            }
+        }
         return nv21
     }
 
