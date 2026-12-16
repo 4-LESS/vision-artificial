@@ -1,5 +1,6 @@
 ultralytics>=8.3.0
 onnx>=1.16.0
+onnxscript>=0.1.0
 onnxsim>=0.4.36
 torch>=2.3.0
 torchvision>=0.18.0
