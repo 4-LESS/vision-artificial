@@ -1,0 +1,39 @@
+# Build artifacts & binaries
+dist/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.so
+*.a
+*.o
+*.obj
+
+# Gradle & Android Studio
+.gradle/
+build/
+.cxx/
+local.properties
+*.iml
+.idea/
+captures/
+.externalNativeBuild/
+
+# Heavy ML models (generated via scripts/)
+*.onnx
+*.onnx.data
+*.pt
+*.pth
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp
