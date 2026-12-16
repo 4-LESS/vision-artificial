@@ -1,16 +1,26 @@
 package com.robotvision.ui
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
+import android.view.MotionEvent
 import android.view.View
 import com.robotvision.vision.CalibrationState
 import com.robotvision.vision.VisionResult
 
 class OverlayView(context: Context) : View(context) {
     private var result: VisionResult? = null
+    private var depthBitmap: Bitmap? = null
+    private var viewMode: ViewMode = ViewMode.NORMAL
+
+    @Volatile var tapUNorm: Float = -1f
+        private set
+    @Volatile var tapVNorm: Float = -1f
+        private set
 
     private val personPaint = Paint().apply {
         color = Color.CYAN
@@ -28,16 +38,37 @@ class OverlayView(context: Context) : View(context) {
         isAntiAlias = true
     }
 
-    fun updateResult(newResult: VisionResult) {
+    fun updateResult(newResult: VisionResult, mode: ViewMode, depthBmp: Bitmap?) {
         result = newResult
+        viewMode = mode
+        depthBitmap = depthBmp
         postInvalidate()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.action == MotionEvent.ACTION_DOWN && width > 0 && height > 0) {
+            tapUNorm = (event.x / width.toFloat()).coerceIn(0f, 1f)
+            tapVNorm = (event.y / height.toFloat()).coerceIn(0f, 1f)
+            invalidate()
+            return true
+        }
+        return super.onTouchEvent(event)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val res = result ?: return
         val w = width.toFloat()
         val h = height.toFloat()
+
+        val bmp = depthBitmap
+        if (bmp != null && viewMode != ViewMode.NORMAL) {
+            val alphaPaint = Paint().apply {
+                alpha = if (viewMode == ViewMode.DEPTH_FULL) 255 else 140
+            }
+            canvas.drawBitmap(bmp, null, Rect(0, 0, width, height), alphaPaint)
+        }
+
+        val res = result ?: return
 
         for (p in res.persons) {
             val left = (p.uNorm - p.widthNorm / 2f) * w
@@ -68,5 +99,17 @@ class OverlayView(context: Context) : View(context) {
         }
         canvas.drawText(res.state.label, 32f, 64f, textPaint)
         textPaint.color = Color.WHITE
+
+        if (tapUNorm >= 0f && tapVNorm >= 0f) {
+            val tx = tapUNorm * w
+            val ty = tapVNorm * h
+            canvas.drawCircle(tx, ty, 18f, personPaint)
+            val tapLabel = if (res.tapZMeters > 0f) {
+                String.format("~%.2f m", res.tapZMeters)
+            } else {
+                "Sin escala (ArUco)"
+            }
+            canvas.drawText(tapLabel, tx + 24f, ty, textPaint)
+        }
     }
 }

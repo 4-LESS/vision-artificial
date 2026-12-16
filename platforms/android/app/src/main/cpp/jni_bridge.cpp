@@ -11,6 +11,7 @@
 
 namespace {
 std::unique_ptr<robot_vision::VisionPipeline> g_pipeline;
+cv::Mat g_last_depth_rgba;
 }
 
 extern "C" {
@@ -33,11 +34,15 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeInit(
     auto depth = robot_vision::createDepthAnythingOnnx();
     auto calibrator = robot_vision::createArucoCalibrator();
 
-    bool ok = detector->init(y_p, cfg) && depth->init(d_p, cfg);
+    bool det_ok = detector->init(y_p, cfg);
+    bool dep_ok = depth->init(d_p, cfg);
+    bool ok = det_ok && dep_ok;
     if (ok) {
         g_pipeline = std::make_unique<robot_vision::VisionPipeline>(
             std::move(detector), std::move(depth), std::move(calibrator), intrinsics, cfg);
         LOGI("VisionPipeline initialized successfully");
+    } else {
+        __android_log_print(ANDROID_LOG_ERROR, "RobotVisionJNI", "Init failed: det=%d dep=%d", det_ok, dep_ok);
     }
 
     env->ReleaseStringUTFChars(yoloPath, y_p);
@@ -50,7 +55,8 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeInit(
 JNIEXPORT jfloatArray JNICALL
 Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
     JNIEnv* env, jobject,
-    jbyteArray nv21Data, jint width, jint height, jlong timestampMs, jboolean wantDepthVis) {
+    jbyteArray nv21Data, jint width, jint height, jlong timestampMs,
+    jboolean wantDepthVis, jfloat tapUNorm, jfloat tapVNorm) {
     if (!g_pipeline) return nullptr;
 
     jbyte* bytes = env->GetByteArrayElements(nv21Data, nullptr);
@@ -61,15 +67,24 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
 
     cv::Mat depth_vis;
     auto telemetry = g_pipeline->processFrame(
-        bgr, static_cast<int64_t>(timestampMs), wantDepthVis ? &depth_vis : nullptr);
+        bgr, static_cast<int64_t>(timestampMs),
+        wantDepthVis ? &depth_vis : nullptr,
+        tapUNorm, tapVNorm);
 
-    // Pack flat float array: [state, scale, infer_ms, num_persons, num_arucos, ...persons(6), ...arucos(10)]
+    if (wantDepthVis && !depth_vis.empty()) {
+        cv::Mat small_bgr;
+        cv::resize(depth_vis, small_bgr, cv::Size(256, 256));
+        cv::cvtColor(small_bgr, g_last_depth_rgba, cv::COLOR_BGR2RGBA);
+    }
+
+    // Pack flat float array: [state, scale, infer_ms, num_persons, num_arucos, tap_z, ...persons(6), ...arucos(10)]
     std::vector<float> packed;
     packed.push_back(static_cast<float>(telemetry.calibration_state));
     packed.push_back(telemetry.scale_factor);
     packed.push_back(telemetry.inference_ms);
     packed.push_back(static_cast<float>(telemetry.persons.size()));
     packed.push_back(static_cast<float>(telemetry.arucos.size()));
+    packed.push_back(telemetry.tap_z_meters);
 
     for (const auto& p : telemetry.persons) {
         packed.push_back(p.u_norm);
@@ -88,6 +103,16 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
     jfloatArray out = env->NewFloatArray(static_cast<jsize>(packed.size()));
     env->SetFloatArrayRegion(out, 0, static_cast<jsize>(packed.size()), packed.data());
     return out;
+}
+
+JNIEXPORT jboolean JNICALL
+Java_com_robotvision_vision_NativeVisionEngine_nativeCopyDepthRgba(
+    JNIEnv* env, jobject, jbyteArray outRgba) {
+    if (g_last_depth_rgba.empty() || !g_last_depth_rgba.isContinuous()) return JNI_FALSE;
+    const jsize len = static_cast<jsize>(g_last_depth_rgba.total() * g_last_depth_rgba.elemSize());
+    if (env->GetArrayLength(outRgba) < len) return JNI_FALSE;
+    env->SetByteArrayRegion(outRgba, 0, len, reinterpret_cast<const jbyte*>(g_last_depth_rgba.data));
+    return JNI_TRUE;
 }
 
 } // extern "C"

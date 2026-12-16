@@ -26,7 +26,9 @@ VisionPipeline::VisionPipeline(
 FrameTelemetry VisionPipeline::processFrame(
     const cv::Mat& bgr_frame,
     int64_t timestamp_ms,
-    cv::Mat* out_depth_vis) {
+    cv::Mat* out_depth_vis,
+    float tap_u_norm,
+    float tap_v_norm) {
     const auto t0 = std::chrono::steady_clock::now();
 
     FrameTelemetry telemetry;
@@ -51,6 +53,15 @@ FrameTelemetry VisionPipeline::processFrame(
         cv::Mat norm;
         cv::normalize(disparity, norm, 0, 255, cv::NORM_MINMAX, CV_8UC1);
         cv::applyColorMap(norm, *out_depth_vis, cv::COLORMAP_INFERNO);
+    }
+
+    if (tap_u_norm >= 0.0f && tap_v_norm >= 0.0f && scale > 0.0f && !disparity.empty()) {
+        const int tx = std::clamp(static_cast<int>(tap_u_norm * disparity.cols), 0, disparity.cols - 1);
+        const int ty = std::clamp(static_cast<int>(tap_v_norm * disparity.rows), 0, disparity.rows - 1);
+        const float d_tap = disparity.at<float>(ty, tx);
+        if (d_tap > 1e-4f) {
+            telemetry.tap_z_meters = 1.0f / (scale * d_tap);
+        }
     }
 
     const auto t1 = std::chrono::steady_clock::now();

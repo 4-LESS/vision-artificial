@@ -2,6 +2,7 @@ package com.robotvision
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.os.Bundle
 import android.widget.FrameLayout
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,7 +12,9 @@ import androidx.core.content.ContextCompat
 import com.robotvision.camera.CameraController
 import com.robotvision.ui.HudController
 import com.robotvision.ui.OverlayView
+import com.robotvision.ui.ViewMode
 import com.robotvision.vision.NativeVisionEngine
+import java.nio.ByteBuffer
 
 class MainActivity : AppCompatActivity() {
     private lateinit var previewView: PreviewView
@@ -48,10 +51,21 @@ class MainActivity : AppCompatActivity() {
 
     private fun startPipeline() {
         visionEngine.initFromAssets(this)
+        val depthRgba = ByteArray(256 * 256 * 4)
+        val depthBmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
         cameraController = CameraController(this, this, previewView) { nv21, w, h, ts ->
-            val result = visionEngine.processFrame(nv21, w, h, ts, hudController.showDepthMap)
+            val mode = hudController.viewMode
+            val wantDepth = mode != ViewMode.NORMAL
+            val result = visionEngine.processFrame(
+                nv21, w, h, ts, wantDepth, overlayView.tapUNorm, overlayView.tapVNorm
+            )
             if (result != null) {
-                overlayView.updateResult(result)
+                var bmpToDraw: Bitmap? = null
+                if (wantDepth && visionEngine.copyDepthRgba(depthRgba)) {
+                    depthBmp.copyPixelsFromBuffer(ByteBuffer.wrap(depthRgba))
+                    bmpToDraw = depthBmp
+                }
+                overlayView.updateResult(result, mode, bmpToDraw)
                 hudController.updateMetrics(result)
             }
         }

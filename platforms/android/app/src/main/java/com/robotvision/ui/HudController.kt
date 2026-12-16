@@ -8,6 +8,12 @@ import android.widget.FrameLayout
 import android.widget.TextView
 import com.robotvision.vision.VisionResult
 
+enum class ViewMode(val label: String) {
+    NORMAL("Vista: Normal"),
+    DEPTH_FULL("Vista: Mapa Calor"),
+    DEPTH_OVERLAY("Vista: Superpuesta")
+}
+
 class HudController(context: Context) {
     val metricsText = TextView(context).apply {
         setTextColor(Color.WHITE)
@@ -17,14 +23,15 @@ class HudController(context: Context) {
         text = "FPS: -- | -- ms"
     }
 
-    var showDepthMap: Boolean = false
+    var viewMode: ViewMode = ViewMode.NORMAL
         private set
 
-    val depthToggleButton = Button(context).apply {
-        text = "Depth: OFF"
+    val viewModeButton = Button(context).apply {
+        text = viewMode.label
         setOnClickListener {
-            showDepthMap = !showDepthMap
-            text = if (showDepthMap) "Depth: ON" else "Depth: OFF"
+            val modes = ViewMode.entries
+            viewMode = modes[(viewMode.ordinal + 1) % modes.size]
+            text = viewMode.label
         }
     }
 
@@ -41,7 +48,7 @@ class HudController(context: Context) {
             FrameLayout.LayoutParams.WRAP_CONTENT,
             Gravity.BOTTOM or Gravity.END
         ).apply { setMargins(16, 16, 16, 16) }
-        root.addView(depthToggleButton, bottomRight)
+        root.addView(viewModeButton, bottomRight)
     }
 
     fun updateMetrics(result: VisionResult) {

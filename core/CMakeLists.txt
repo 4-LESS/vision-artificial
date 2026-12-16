@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc calib3d objdetect)
+find_package(OpenCV REQUIRED)
 
 add_library(robot_vision_core STATIC
     src/config_loader.cpp

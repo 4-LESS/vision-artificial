@@ -33,6 +33,7 @@ struct FrameTelemetry {
     CalibrationState calibration_state = CalibrationState::NEEDS_RECALIBRATION;
     float scale_factor = 0.0f;
     float inference_ms = 0.0f;
+    float tap_z_meters = -1.0f;
     std::vector<PersonDetection> persons;
     std::vector<ArucoDetection> arucos;
 };

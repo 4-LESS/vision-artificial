@@ -14,10 +14,11 @@ public:
     void configure(const CameraIntrinsics& intrinsics, const PipelineConfig& cfg) override {
         intrinsics_ = intrinsics;
         cfg_ = cfg;
-        camera_matrix_ = (cv::Mat_<double>(3, 3) <<
-            intrinsics.fx, 0.0, intrinsics.cx,
-            0.0, intrinsics.fy, intrinsics.cy,
-            0.0, 0.0, 1.0);
+        camera_matrix_ = cv::Mat::eye(3, 3, CV_64F);
+        camera_matrix_.at<double>(0, 0) = intrinsics.fx;
+        camera_matrix_.at<double>(1, 1) = intrinsics.fy;
+        camera_matrix_.at<double>(0, 2) = intrinsics.cx;
+        camera_matrix_.at<double>(1, 2) = intrinsics.cy;
         dist_coeffs_ = cv::Mat(1, 5, CV_64F, const_cast<double*>(intrinsics.dist_coeffs.data())).clone();
         auto dict = cv::aruco::getPredefinedDictionary(cv::aruco::DICT_4X4_50);
         detector_ = std::make_unique<cv::aruco::ArucoDetector>(dict, cv::aruco::DetectorParameters());

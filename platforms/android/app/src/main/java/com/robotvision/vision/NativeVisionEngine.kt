@@ -18,17 +18,21 @@ class NativeVisionEngine {
         return nativeInit(yolo, depth, intrinsics, config)
     }
 
-    fun processFrame(nv21: ByteArray, width: Int, height: Int, timestampMs: Long, wantDepthVis: Boolean): VisionResult? {
-        val raw = nativeProcessFrame(nv21, width, height, timestampMs, wantDepthVis) ?: return null
-        if (raw.size < 5) return null
+    fun processFrame(
+        nv21: ByteArray, width: Int, height: Int, timestampMs: Long,
+        wantDepthVis: Boolean, tapUNorm: Float, tapVNorm: Float
+    ): VisionResult? {
+        val raw = nativeProcessFrame(nv21, width, height, timestampMs, wantDepthVis, tapUNorm, tapVNorm) ?: return null
+        if (raw.size < 6) return null
 
         val state = CalibrationState.fromCode(raw[0].toInt())
         val scale = raw[1]
         val inferMs = raw[2]
         val numPersons = raw[3].toInt()
         val numArucos = raw[4].toInt()
+        val tapZ = raw[5]
 
-        var idx = 5
+        var idx = 6
         val persons = ArrayList<PersonBox>(numPersons)
         for (i in 0 until numPersons) {
             persons.add(PersonBox(raw[idx], raw[idx + 1], raw[idx + 2], raw[idx + 3], raw[idx + 4], raw[idx + 5]))
@@ -42,8 +46,10 @@ class NativeVisionEngine {
             arucos.add(ArucoMarker(id, corners, zReal))
             idx += 10
         }
-        return VisionResult(state, scale, inferMs, persons, arucos)
+        return VisionResult(state, scale, inferMs, tapZ, persons, arucos)
     }
+
+    fun copyDepthRgba(outRgba: ByteArray): Boolean = nativeCopyDepthRgba(outRgba)
 
     private fun copyAsset(context: Context, assetPath: String): String {
         val outFile = File(context.filesDir, assetPath)
@@ -57,5 +63,9 @@ class NativeVisionEngine {
     }
 
     private external fun nativeInit(yoloPath: String, depthPath: String, intrinsicsPath: String, configPath: String): Boolean
-    private external fun nativeProcessFrame(nv21Data: ByteArray, width: Int, height: Int, timestampMs: Long, wantDepthVis: Boolean): FloatArray?
+    private external fun nativeProcessFrame(
+        nv21Data: ByteArray, width: Int, height: Int, timestampMs: Long,
+        wantDepthVis: Boolean, tapUNorm: Float, tapVNorm: Float
+    ): FloatArray?
+    private external fun nativeCopyDepthRgba(outRgba: ByteArray): Boolean
 }

@@ -18,7 +18,12 @@ public:
         const CameraIntrinsics& intrinsics,
         const PipelineConfig& config);
 
-    FrameTelemetry processFrame(const cv::Mat& bgr_frame, int64_t timestamp_ms, cv::Mat* out_depth_vis = nullptr);
+    FrameTelemetry processFrame(
+        const cv::Mat& bgr_frame,
+        int64_t timestamp_ms,
+        cv::Mat* out_depth_vis = nullptr,
+        float tap_u_norm = -1.0f,
+        float tap_v_norm = -1.0f);
 
 private:
     float sampleTorsoMedianDisparity(const cv::Mat& disparity_map, const PersonDetection& det) const;
