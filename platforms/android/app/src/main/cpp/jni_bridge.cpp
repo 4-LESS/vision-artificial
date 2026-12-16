@@ -1,0 +1,93 @@
+#include <jni.h>
+#include <android/log.h>
+#include <opencv2/imgproc.hpp>
+#include <memory>
+#include <string>
+
+#include "config_loader.hpp"
+#include "vision_pipeline.hpp"
+
+#define LOGI(...) __android_log_print(ANDROID_LOG_INFO, "RobotVisionJNI", __VA_ARGS__)
+
+namespace {
+std::unique_ptr<robot_vision::VisionPipeline> g_pipeline;
+}
+
+extern "C" {
+
+JNIEXPORT jboolean JNICALL
+Java_com_robotvision_vision_NativeVisionEngine_nativeInit(
+    JNIEnv* env, jobject,
+    jstring yoloPath, jstring depthPath, jstring intrinsicsPath, jstring configPath) {
+    const char* y_p = env->GetStringUTFChars(yoloPath, nullptr);
+    const char* d_p = env->GetStringUTFChars(depthPath, nullptr);
+    const char* i_p = env->GetStringUTFChars(intrinsicsPath, nullptr);
+    const char* c_p = env->GetStringUTFChars(configPath, nullptr);
+
+    robot_vision::CameraIntrinsics intrinsics;
+    robot_vision::PipelineConfig cfg;
+    robot_vision::ConfigLoader::loadCameraIntrinsics(i_p, intrinsics);
+    robot_vision::ConfigLoader::loadPipelineConfig(c_p, cfg);
+
+    auto detector = robot_vision::createYoloOnnxDetector();
+    auto depth = robot_vision::createDepthAnythingOnnx();
+    auto calibrator = robot_vision::createArucoCalibrator();
+
+    bool ok = detector->init(y_p, cfg) && depth->init(d_p, cfg);
+    if (ok) {
+        g_pipeline = std::make_unique<robot_vision::VisionPipeline>(
+            std::move(detector), std::move(depth), std::move(calibrator), intrinsics, cfg);
+        LOGI("VisionPipeline initialized successfully");
+    }
+
+    env->ReleaseStringUTFChars(yoloPath, y_p);
+    env->ReleaseStringUTFChars(depthPath, d_p);
+    env->ReleaseStringUTFChars(intrinsicsPath, i_p);
+    env->ReleaseStringUTFChars(configPath, c_p);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+JNIEXPORT jfloatArray JNICALL
+Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
+    JNIEnv* env, jobject,
+    jbyteArray nv21Data, jint width, jint height, jlong timestampMs, jboolean wantDepthVis) {
+    if (!g_pipeline) return nullptr;
+
+    jbyte* bytes = env->GetByteArrayElements(nv21Data, nullptr);
+    cv::Mat yuv(height + height / 2, width, CV_8UC1, reinterpret_cast<unsigned char*>(bytes));
+    cv::Mat bgr;
+    cv::cvtColor(yuv, bgr, cv::COLOR_YUV2BGR_NV21);
+    env->ReleaseByteArrayElements(nv21Data, bytes, JNI_ABORT);
+
+    cv::Mat depth_vis;
+    auto telemetry = g_pipeline->processFrame(
+        bgr, static_cast<int64_t>(timestampMs), wantDepthVis ? &depth_vis : nullptr);
+
+    // Pack flat float array: [state, scale, infer_ms, num_persons, num_arucos, ...persons(6), ...arucos(10)]
+    std::vector<float> packed;
+    packed.push_back(static_cast<float>(telemetry.calibration_state));
+    packed.push_back(telemetry.scale_factor);
+    packed.push_back(telemetry.inference_ms);
+    packed.push_back(static_cast<float>(telemetry.persons.size()));
+    packed.push_back(static_cast<float>(telemetry.arucos.size()));
+
+    for (const auto& p : telemetry.persons) {
+        packed.push_back(p.u_norm);
+        packed.push_back(p.v_norm);
+        packed.push_back(p.width_norm);
+        packed.push_back(p.height_norm);
+        packed.push_back(p.z_meters);
+        packed.push_back(p.confidence);
+    }
+    for (const auto& a : telemetry.arucos) {
+        packed.push_back(static_cast<float>(a.id));
+        for (float c : a.corners_norm) packed.push_back(c);
+        packed.push_back(a.z_real_meters);
+    }
+
+    jfloatArray out = env->NewFloatArray(static_cast<jsize>(packed.size()));
+    env->SetFloatArrayRegion(out, 0, static_cast<jsize>(packed.size()), packed.data());
+    return out;
+}
+
+} // extern "C"
