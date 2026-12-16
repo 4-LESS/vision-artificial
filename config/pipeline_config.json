@@ -1,0 +1,17 @@
+{
+  "yolo_input_width": 320,
+  "yolo_input_height": 320,
+  "yolo_conf_threshold": 0.45,
+  "yolo_nms_threshold": 0.45,
+  "yolo_person_class_id": 0,
+  "depth_input_width": 256,
+  "depth_input_height": 256,
+  "aruco_dictionary": "DICT_4X4_50",
+  "aruco_marker_size_m": 0.10,
+  "ema_alpha": 0.25,
+  "torso_crop_ratio": 0.40,
+  "degraded_timeout_ms": 5000,
+  "recalibration_timeout_ms": 15000,
+  "luminance_jump_threshold": 35.0,
+  "variance_jump_threshold": 25.0
+}

@@ -1,0 +1,10 @@
+{
+  "device_profile": "samsung_galaxy_s25_fe",
+  "image_width": 640,
+  "image_height": 480,
+  "fx": 520.0,
+  "fy": 520.0,
+  "cx": 320.0,
+  "cy": 240.0,
+  "dist_coeffs": [0.0, 0.0, 0.0, 0.0, 0.0]
+}

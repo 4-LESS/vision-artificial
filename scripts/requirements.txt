@@ -1,0 +1,9 @@
+ultralytics>=8.3.0
+onnx>=1.16.0
+onnxsim>=0.4.36
+torch>=2.3.0
+torchvision>=0.18.0
+opencv-python>=4.10.0
+transformers>=4.44.0
+huggingface_hub>=0.24.0
+numpy>=1.26.0
