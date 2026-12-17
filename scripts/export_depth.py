@@ -1,4 +1,4 @@
-"""Exporta Depth Anything V2 Small en FP32 (multiplo de 14) y cuantizacion INT8 selectiva."""
+"""Exporta Depth Anything V2 Small en FP32 (multiplo de 14, 4:3 o cuadrado) y cuantizacion INT8 selectiva."""
 
 import argparse
 from pathlib import Path
@@ -8,10 +8,10 @@ import torch
 from transformers import AutoModelForDepthEstimation
 
 
-def export_fp32(size: int, out_path: Path) -> None:
+def export_fp32(height: int, width: int, out_path: Path) -> None:
     model_id = "depth-anything/Depth-Anything-V2-Small-hf"
     model = AutoModelForDepthEstimation.from_pretrained(model_id).eval()
-    dummy_input = torch.randn(1, 3, size, size, dtype=torch.float32)
+    dummy_input = torch.randn(1, 3, height, width, dtype=torch.float32)
 
     class DepthWrapper(torch.nn.Module):
         def __init__(self, inner: torch.nn.Module) -> None:
@@ -36,7 +36,7 @@ def export_fp32(size: int, out_path: Path) -> None:
     data_file = out_path.with_suffix(".onnx.data")
     if data_file.exists():
         data_file.unlink()
-    print(f"[OK] FP32 exportado en: {out_path}")
+    print(f"[OK] FP32 ({height}x{width}) exportado en: {out_path}")
 
 
 def quantize_int8_selective(fp32_path: Path, int8_path: Path) -> None:
@@ -61,21 +61,27 @@ def quantize_int8_selective(fp32_path: Path, int8_path: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Exportar Depth Anything V2 Small (FP32 / INT8).")
-    parser.add_argument("--size", type=int, default=224, help="Tamano cuadrado multiplo de 14 (196, 224, 252).")
+    parser.add_argument("--size", type=int, default=224, help="Atajo cuadrado multiplo de 14 (196, 224, 252).")
+    parser.add_argument("--height", type=int, default=None, help="Alto multiplo de 14 (ej. 168 para 4:3).")
+    parser.add_argument("--width", type=int, default=None, help="Ancho multiplo de 14 (ej. 224 para 4:3).")
     parser.add_argument("--quantize", choices=["fp32", "int8", "both"], default="both")
     args = parser.parse_args()
 
-    if args.size <= 0 or args.size % 14 != 0:
-        raise ValueError(f"--size debe ser multiplo de 14 (ej. 196, 224, 252). Recibido: {args.size}")
+    height = args.height if args.height is not None else args.size
+    width = args.width if args.width is not None else args.size
+
+    if height <= 0 or height % 14 != 0 or width <= 0 or width % 14 != 0:
+        raise ValueError(f"height y width deben ser multiplos de 14. Recibido: {height}x{width}")
 
     repo_root = Path(__file__).resolve().parent.parent
     out_dir = repo_root / "dist" / "models"
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    fp32_path = out_dir / f"depth_v2_{args.size}_fp32.onnx"
-    int8_path = out_dir / f"depth_v2_{args.size}_int8.onnx"
+    tag = f"{height}" if height == width else f"{height}x{width}"
+    fp32_path = out_dir / f"depth_v2_{tag}_fp32.onnx"
+    int8_path = out_dir / f"depth_v2_{tag}_int8.onnx"
 
-    export_fp32(args.size, fp32_path)
+    export_fp32(height, width, fp32_path)
     if args.quantize in ("int8", "both"):
         quantize_int8_selective(fp32_path, int8_path)
     if args.quantize == "int8" and fp32_path.exists():
