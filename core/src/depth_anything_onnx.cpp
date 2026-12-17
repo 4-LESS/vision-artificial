@@ -32,39 +32,45 @@ public:
 
     bool init(const DepthModelConfig& cfg) override {
         cfg_ = cfg;
-        Ort::SessionOptions opts;
-        opts.SetInterOpNumThreads(1);
-        opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
-        opts.AddConfigEntry("session.use_device_allocator_for_initializers", "1");
-        opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
+        auto createSession = [&](bool use_xnnpack) -> bool {
+            Ort::SessionOptions opts;
+            opts.SetInterOpNumThreads(1);
+            opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+            opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
 
-        if (cfg_.execution_provider == "xnnpack") {
-            opts.SetIntraOpNumThreads(std::max(1, cfg_.ort_fallback_threads));
-            try {
+            if (use_xnnpack) {
+                opts.SetIntraOpNumThreads(std::max(1, cfg_.ort_fallback_threads));
                 opts.AppendExecutionProvider(
                     "XNNPACK", {{"intra_op_num_threads", std::to_string(std::max(1, cfg_.num_threads))}});
-            } catch (...) {
+            } else {
                 opts.SetIntraOpNumThreads(std::max(1, cfg_.num_threads));
-            }
-        } else {
-            opts.SetIntraOpNumThreads(std::max(1, cfg_.num_threads));
 #if __has_include(<nnapi_provider_factory.h>)
-            if (cfg_.execution_provider == "nnapi") {
-                OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
-            }
+                if (cfg_.execution_provider == "nnapi") {
+                    OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
+                }
 #endif
-        }
-        try {
+            }
             session_ = std::make_unique<Ort::Session>(getSharedOrtEnv(), cfg_.model_path.c_str(), opts);
             Ort::AllocatorWithDefaultOptions allocator;
             input_name_ = session_->GetInputNameAllocated(0, allocator).get();
             output_name_ = session_->GetOutputNameAllocated(0, allocator).get();
             input_tensor_.resize(static_cast<size_t>(3) * cfg_.input_width * cfg_.input_height);
+            return session_ != nullptr;
+        };
+
+        if (cfg_.execution_provider == "xnnpack") {
+            try {
+                if (createSession(true)) return true;
+            } catch (...) {
+                session_.reset();
+            }
+        }
+        try {
+            return createSession(false);
         } catch (...) {
             session_.reset();
             return false;
         }
-        return session_ != nullptr;
     }
 
     cv::Mat estimate(const cv::Mat& bgr_frame) override {
