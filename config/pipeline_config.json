@@ -4,6 +4,8 @@
   "yolo_conf_threshold": 0.45,
   "yolo_nms_threshold": 0.45,
   "yolo_person_class_id": 0,
+  "yolo_execution_provider": "cpu",
+  "yolo_num_threads": 4,
   "depth_input_width": 256,
   "depth_input_height": 256,
   "aruco_dictionary": "DICT_4X4_50",

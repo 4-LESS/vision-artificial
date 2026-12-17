@@ -16,11 +16,20 @@ class NativeVisionEngine {
     private var activeModelId: String = "default"
 
     fun initFromAssets(context: Context): Boolean {
-        val yolo = copyAsset(context, "models/yolo_person.onnx")
-        val depth = copyAsset(context, "models/depth_anything_v2_vits_fp16.onnx")
-        val intrinsics = copyAsset(context, "config/camera_intrinsics.json")
-        val config = copyAsset(context, "config/pipeline_config.json")
+        val yolo = copyAsset(context, "models/yolo_person.onnx", overwrite = false)
+        val depth = copyAsset(context, "models/depth_anything_v2_vits_fp16.onnx", overwrite = false)
+        val intrinsics = resolveConfig(context, "camera_intrinsics.json")
+        val config = resolveConfig(context, "pipeline_config.json")
         return nativeInit(yolo, depth, intrinsics, config)
+    }
+
+    private fun resolveConfig(context: Context, fileName: String): String {
+        val extDir = context.getExternalFilesDir("config")
+        if (extDir != null) {
+            val extFile = File(extDir, fileName)
+            if (extFile.exists()) return extFile.absolutePath
+        }
+        return copyAsset(context, "config/$fileName", overwrite = true)
     }
 
     fun processFrame(
@@ -80,10 +89,10 @@ class NativeVisionEngine {
 
     fun copyDepthRgba(outRgba: ByteArray): Boolean = nativeCopyDepthRgba(outRgba)
 
-    private fun copyAsset(context: Context, assetPath: String): String {
+    private fun copyAsset(context: Context, assetPath: String, overwrite: Boolean = false): String {
         val outFile = File(context.filesDir, assetPath)
         outFile.parentFile?.mkdirs()
-        if (!outFile.exists()) {
+        if (overwrite || !outFile.exists()) {
             context.assets.open(assetPath).use { input ->
                 outFile.outputStream().use { output -> input.copyTo(output) }
             }

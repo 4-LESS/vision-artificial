@@ -77,6 +77,8 @@ struct PipelineConfig {
     float yolo_conf_threshold = 0.45f;
     float yolo_nms_threshold = 0.45f;
     int yolo_person_class_id = 0;
+    std::string yolo_execution_provider = "cpu";
+    int yolo_num_threads = 4;
     int depth_input_width = 256;
     int depth_input_height = 256;
     std::string aruco_dictionary = "DICT_4X4_50";

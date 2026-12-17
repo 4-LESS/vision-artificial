@@ -68,6 +68,8 @@ bool ConfigLoader::loadPipelineConfig(const std::string& json_path, PipelineConf
     if (extractDouble(json, "yolo_conf_threshold", tmp)) out.yolo_conf_threshold = static_cast<float>(tmp);
     if (extractDouble(json, "yolo_nms_threshold", tmp)) out.yolo_nms_threshold = static_cast<float>(tmp);
     extractInt(json, "yolo_person_class_id", out.yolo_person_class_id);
+    extractString(json, "yolo_execution_provider", out.yolo_execution_provider);
+    extractInt(json, "yolo_num_threads", out.yolo_num_threads);
     extractInt(json, "depth_input_width", out.depth_input_width);
     extractInt(json, "depth_input_height", out.depth_input_height);
     extractString(json, "aruco_dictionary", out.aruco_dictionary);

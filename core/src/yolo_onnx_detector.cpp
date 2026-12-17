@@ -22,13 +22,15 @@ public:
     bool init(const std::string& model_path, const PipelineConfig& cfg) override {
         cfg_ = cfg;
         Ort::SessionOptions opts;
-        opts.SetIntraOpNumThreads(2);
+        opts.SetIntraOpNumThreads(std::max(1, cfg_.yolo_num_threads));
         opts.SetInterOpNumThreads(1);
         opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
         opts.AddConfigEntry("session.use_device_allocator_for_initializers", "1");
         opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
 #if __has_include(<nnapi_provider_factory.h>)
-        OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
+        if (cfg_.yolo_execution_provider == "nnapi") {
+            OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
+        }
 #endif
         try {
             session_ = std::make_unique<Ort::Session>(getSharedOrtEnv(), model_path.c_str(), opts);
