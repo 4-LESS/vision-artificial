@@ -36,7 +36,7 @@ class NativeVisionEngine {
             yPlane.rowStride, uPlane.rowStride, uPlane.pixelStride,
             timestampMs, wantDepthVis, tapUNorm, tapVNorm
         ) ?: return null
-        if (raw.size < 7) return null
+        if (raw.size < 8) return null
 
         val state = CalibrationState.fromCode(raw[0].toInt())
         val scale = raw[1]
@@ -45,8 +45,9 @@ class NativeVisionEngine {
         val numArucos = raw[4].toInt()
         val tapZ = raw[5]
         val depthMs = raw[6]
+        val depthAgeMs = raw[7]
 
-        var idx = 7
+        var idx = 8
         val persons = ArrayList<PersonBox>(numPersons)
         for (i in 0 until numPersons) {
             persons.add(PersonBox(raw[idx], raw[idx + 1], raw[idx + 2], raw[idx + 3], raw[idx + 4], raw[idx + 5]))
@@ -60,12 +61,13 @@ class NativeVisionEngine {
             arucos.add(ArucoMarker(id, corners, zReal))
             idx += 10
         }
-        return VisionResult(state, scale, inferMs, depthMs, activeModelId, tapZ, persons, arucos)
+        return VisionResult(state, scale, inferMs, depthMs, depthAgeMs, activeModelId, tapZ, persons, arucos)
     }
 
     fun reloadDepthModel(profile: DepthModelProfile): Boolean {
         val ok = nativeReloadDepthModel(
-            profile.id, profile.absolutePath, profile.inputSize, profile.norm, profile.threads, profile.ep
+            profile.id, profile.absolutePath, profile.inputWidth, profile.inputHeight,
+            profile.norm, profile.threads, profile.ortFallbackThreads, profile.ep
         )
         if (ok) activeModelId = profile.id
         return ok
@@ -92,6 +94,7 @@ class NativeVisionEngine {
     ): FloatArray?
     private external fun nativeCopyDepthRgba(outRgba: ByteArray): Boolean
     private external fun nativeReloadDepthModel(
-        id: String, modelPath: String, inputSize: Int, normType: String, numThreads: Int, ep: String
+        id: String, modelPath: String, inputWidth: Int, inputHeight: Int,
+        normType: String, numThreads: Int, fallbackThreads: Int, ep: String
     ): Boolean
 }

@@ -31,6 +31,7 @@ data class VisionResult(
     val scaleFactor: Float,
     val inferenceMs: Float,
     val depthInferenceMs: Float,
+    val depthAgeMs: Float,
     val activeDepthModelId: String,
     val tapZMeters: Float,
     val persons: List<PersonBox>,

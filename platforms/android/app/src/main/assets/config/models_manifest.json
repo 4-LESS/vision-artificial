@@ -1,11 +1,30 @@
 {
   "models": [
     {
+      "id": "dav2_168x224_fp32",
+      "file": "depth_v2_168x224_fp32.onnx",
+      "input_size": [224, 168],
+      "norm": "imagenet",
+      "threads": 4,
+      "ort_fallback_threads": 1,
+      "ep": "xnnpack"
+    },
+    {
+      "id": "dav2_168x224_int8",
+      "file": "depth_v2_168x224_int8.onnx",
+      "input_size": [224, 168],
+      "norm": "imagenet",
+      "threads": 4,
+      "ort_fallback_threads": 1,
+      "ep": "xnnpack"
+    },
+    {
       "id": "dav2_224_fp32",
       "file": "depth_v2_224_fp32.onnx",
       "input_size": 224,
       "norm": "imagenet",
       "threads": 4,
+      "ort_fallback_threads": 1,
       "ep": "cpu"
     },
     {
@@ -14,6 +33,7 @@
       "input_size": 224,
       "norm": "imagenet",
       "threads": 4,
+      "ort_fallback_threads": 1,
       "ep": "cpu"
     }
   ]

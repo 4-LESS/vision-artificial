@@ -117,9 +117,10 @@ class HudController(
     fun updateMetrics(result: VisionResult) {
         val fps = if (result.inferenceMs > 0f) 1000f / result.inferenceMs else 0f
         metricsText.post {
+            metricsText.setTextColor(if (result.depthAgeMs > 150f) Color.YELLOW else Color.WHITE)
             metricsText.text = String.format(
-                "[%s] | Main: %.1f FPS | Depth: %.0f ms",
-                result.activeDepthModelId, fps, result.depthInferenceMs
+                "[%s] | Main: %.1f FPS | Depth: %.0f ms (age: %.0f ms)",
+                result.activeDepthModelId, fps, result.depthInferenceMs, result.depthAgeMs
             )
         }
     }

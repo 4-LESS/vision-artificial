@@ -112,7 +112,7 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
         }
     }
 
-    // Pack flat float array: [state, scale, infer_ms, num_persons, num_arucos, tap_z, depth_ms, ...persons(6), ...arucos(10)]
+    // Pack flat float array: [state, scale, infer_ms, num_persons, num_arucos, tap_z, depth_ms, depth_age_ms, ...persons(6), ...arucos(10)]
     std::vector<float> packed;
     packed.push_back(static_cast<float>(telemetry.calibration_state));
     packed.push_back(telemetry.scale_factor);
@@ -121,6 +121,7 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
     packed.push_back(static_cast<float>(telemetry.arucos.size()));
     packed.push_back(telemetry.tap_z_meters);
     packed.push_back(telemetry.depth_inference_ms);
+    packed.push_back(telemetry.depth_age_ms);
 
     for (const auto& p : telemetry.persons) {
         packed.push_back(p.u_norm);
@@ -154,7 +155,8 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeCopyDepthRgba(
 JNIEXPORT jboolean JNICALL
 Java_com_robotvision_vision_NativeVisionEngine_nativeReloadDepthModel(
     JNIEnv* env, jobject,
-    jstring id, jstring modelPath, jint inputSize, jstring normType, jint numThreads, jstring ep) {
+    jstring id, jstring modelPath, jint inputWidth, jint inputHeight,
+    jstring normType, jint numThreads, jint fallbackThreads, jstring ep) {
     if (!g_pipeline) return JNI_FALSE;
     const char* id_c = env->GetStringUTFChars(id, nullptr);
     const char* path_c = env->GetStringUTFChars(modelPath, nullptr);
@@ -164,17 +166,18 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeReloadDepthModel(
     robot_vision::DepthModelConfig cfg;
     cfg.id = id_c;
     cfg.model_path = path_c;
-    cfg.input_width = inputSize;
-    cfg.input_height = inputSize;
+    cfg.input_width = inputWidth;
+    cfg.input_height = inputHeight;
     cfg.norm_type = norm_c;
     cfg.num_threads = numThreads;
+    cfg.ort_fallback_threads = fallbackThreads;
     cfg.execution_provider = ep_c;
 
     const bool ok = g_pipeline->reloadDepthModel(cfg);
     if (ok) {
         g_active_model_id = cfg.id;
-        LOGI("Hot-swapped depth model to: %s (%dx%d, threads=%d, ep=%s)",
-             cfg.id.c_str(), inputSize, inputSize, numThreads, ep_c);
+        LOGI("Hot-swapped depth model to: %s (%dx%d, threads=%d, fb=%d, ep=%s)",
+             cfg.id.c_str(), inputWidth, inputHeight, numThreads, fallbackThreads, ep_c);
     }
 
     env->ReleaseStringUTFChars(id, id_c);
