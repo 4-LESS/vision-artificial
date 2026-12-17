@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.1] - 2026-12-16
+### Correcciones y Optimización
+- Lectura dinámica de dimensiones de salida ONNX mediante `GetShape()` en `core/` (corrige el desfase diagonal por truncamiento `256x256 -> 252x252` de DINOv2 `patch_size=14`).
+- Exportación de `Depth Anything V2 Small` en múltiplos exactos de 14 (`196x196`, `224x224`, `252x252`) en FP32 y cuantización INT8 dinámica selectiva (excluyendo `LayerNormalization`, `Softmax` y salida DPT).
+- Optimización de `Ort::SessionOptions` para CPU ARM64 (`intra_op_num_threads` configurable en 4–6 hilos, desactivación de NNAPI por defecto para grafos ViT).
+
+### Alcance Incluido
+- Sistema de intercambio de modelos en caliente (*hot-swap*) thread-safe en `core/` con liberación previa de memoria y reinicio automático del calibrador ArUco (`ICalibrator::reset()`).
+- Carga externa de modelos y perfiles vía `config/models_manifest.json` en `getExternalFilesDir("models")` con script `scripts/push_models.ps1` para evaluar modelos por `adb push` sin recompilar el APK.
+- Selector de modelo activo, botón de refresco y desglose de latencia de profundidad en el HUD de Android.
+
 ## [0.1.0] - 2026-12-16
 ### Alcance Incluido
 - Núcleo C++17 agnóstico al hardware (`core/`) con interfaces `IDetector`, `IDepthEstimator` e `ICalibrator`.

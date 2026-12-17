@@ -7,6 +7,10 @@ Librería C++17 agnóstica al hardware (0% dependencias de Android).
 - OpenCV >= 4.5 (`core`, `imgproc`, `calib3d`, `objdetect` / `aruco`)
 - ONNX Runtime C++ API
 
+## Características v0.1.1
+- Lectura dinámica de forma de salida ONNX (`GetShape()`) en `DepthAnythingOnnx` para soportar múltiplos de 14 (`196`, `224`, `252`).
+- Intercambio de modelos en caliente (*hot-swap*) thread-safe mediante `VisionPipeline::reloadDepthModel(const DepthModelConfig&)` con reinicio automático de `ICalibrator::reset()`.
+
 ## Compilación en Linux / Raspberry Pi
 ```bash
 mkdir build && cd build
