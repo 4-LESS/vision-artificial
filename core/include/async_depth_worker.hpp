@@ -16,6 +16,7 @@ struct DepthResult {
     uint64_t frame_id = 0;
     int64_t timestamp_ms = 0;
     float inference_ms = 0.0f;
+    bool fallback_active = false;
     cv::Mat depth_map;
 };
 

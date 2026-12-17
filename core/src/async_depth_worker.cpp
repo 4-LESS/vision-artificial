@@ -1,4 +1,5 @@
 #include "async_depth_worker.hpp"
+#include "remote_depth_estimator.hpp"
 #include "vision_pipeline.hpp"
 
 #include <chrono>
@@ -52,7 +53,9 @@ bool AsyncDepthWorker::reloadModel(const DepthModelConfig& cfg) {
     estimator_.reset();
     bool ok = false;
     try {
-        auto next = createDepthAnythingOnnx();
+        auto next = (cfg.execution_provider == "remote")
+            ? createRemoteDepthEstimator()
+            : createDepthAnythingOnnx();
         if (next && next->init(cfg)) {
             estimator_ = std::move(next);
             ok = true;
@@ -93,6 +96,7 @@ void AsyncDepthWorker::workerLoop() {
 
         const auto t0 = std::chrono::steady_clock::now();
         cv::Mat depth = estimator_ ? estimator_->estimate(frame) : cv::Mat{};
+        const bool fb = estimator_ ? estimator_->isFallbackActive() : false;
         const auto t1 = std::chrono::steady_clock::now();
         const float ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
 
@@ -101,6 +105,7 @@ void AsyncDepthWorker::workerLoop() {
             latest_result_.frame_id = fid;
             latest_result_.timestamp_ms = ts;
             latest_result_.inference_ms = ms;
+            latest_result_.fallback_active = fb;
             latest_result_.depth_map = std::move(depth);
         }
 

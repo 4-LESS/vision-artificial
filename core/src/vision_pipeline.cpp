@@ -98,6 +98,8 @@ FrameTelemetry VisionPipeline::processFrame(
     telemetry.depth_inference_ms = depth_res.inference_ms;
     telemetry.depth_age_ms = (depth_res.timestamp_ms > 0) ? static_cast<float>(timestamp_ms - depth_res.timestamp_ms) : 0.0f;
     telemetry.active_depth_model_id = active_depth_model_id_;
+    telemetry.using_remote_depth = using_remote_depth_;
+    telemetry.remote_fallback_active = using_remote_depth_ && depth_res.fallback_active;
     telemetry.persons = std::move(persons);
     telemetry.arucos = std::move(arucos);
     return telemetry;
@@ -109,6 +111,7 @@ bool VisionPipeline::reloadDepthModel(const DepthModelConfig& cfg) {
         return false;
     }
     active_depth_model_id_ = cfg.id;
+    using_remote_depth_ = (cfg.execution_provider == "remote");
     last_calibrated_depth_frame_id_ = 0;
     aruco_history_.clear();
     if (calibrator_) {

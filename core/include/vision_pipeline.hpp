@@ -41,6 +41,7 @@ private:
     PipelineConfig config_;
     std::mutex swap_mutex_;
     std::string active_depth_model_id_ = "default";
+    bool using_remote_depth_ = false;
     uint64_t frame_counter_ = 0;
     uint64_t last_calibrated_depth_frame_id_ = 0;
     struct ArucoHistoryEntry {

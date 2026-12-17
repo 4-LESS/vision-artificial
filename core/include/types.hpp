@@ -36,7 +36,13 @@ struct DepthModelConfig {
     std::string norm_type = "imagenet"; // "imagenet" | "zero_one"
     int num_threads = 4;
     int ort_fallback_threads = 1;
-    std::string execution_provider = "xnnpack"; // "xnnpack" | "cpu" | "nnapi"
+    std::string execution_provider = "xnnpack"; // "xnnpack" | "cpu" | "nnapi" | "remote"
+    std::string remote_host = "127.0.0.1";
+    int remote_port = 5005;
+    int remote_timeout_ms = 200;
+    int jpeg_quality = 85;
+    std::string fallback_local_model_id;
+    std::string fallback_local_model_path;
 };
 
 struct FrameTelemetry {
@@ -47,6 +53,8 @@ struct FrameTelemetry {
     float depth_inference_ms = 0.0f;
     float depth_age_ms = 0.0f;
     std::string active_depth_model_id = "default";
+    bool using_remote_depth = false;
+    bool remote_fallback_active = false;
     float tap_z_meters = -1.0f;
     std::vector<PersonDetection> persons;
     std::vector<ArucoDetection> arucos;
