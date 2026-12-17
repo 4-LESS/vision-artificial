@@ -101,11 +101,7 @@ public:
         if (out_h <= 0 || out_w <= 0) return {};
 
         const float* depth_data = outputs[0].GetTensorData<float>();
-        cv::Mat raw_depth = cv::Mat(out_h, out_w, CV_32FC1, const_cast<float*>(depth_data)).clone();
-
-        cv::Mat full_depth;
-        cv::resize(raw_depth, full_depth, bgr_frame.size(), 0, 0, cv::INTER_LINEAR);
-        return full_depth;
+        return cv::Mat(out_h, out_w, CV_32FC1, const_cast<float*>(depth_data)).clone();
     }
 
 private:

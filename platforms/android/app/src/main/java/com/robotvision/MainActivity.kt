@@ -67,11 +67,11 @@ class MainActivity : AppCompatActivity() {
         refreshModelsList()
         val depthRgba = ByteArray(256 * 256 * 4)
         val depthBmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
-        cameraController = CameraController(this, this, previewView) { nv21, w, h, ts ->
+        cameraController = CameraController(this, this, previewView) { image, ts ->
             val mode = hudController.viewMode
             val wantDepth = mode != ViewMode.NORMAL
             val result = visionEngine.processFrame(
-                nv21, w, h, ts, wantDepth, overlayView.tapUNorm, overlayView.tapVNorm
+                image, ts, wantDepth, overlayView.tapUNorm, overlayView.tapVNorm
             )
             if (result != null) {
                 var bmpToDraw: Bitmap? = null

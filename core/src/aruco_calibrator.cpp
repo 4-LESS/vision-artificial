@@ -25,16 +25,16 @@ public:
     }
 
     std::vector<ArucoDetection> update(
-        const cv::Mat& bgr_frame,
+        const cv::Mat& gray_frame,
         const cv::Mat& disparity_map,
         int64_t timestamp_ms) override {
-        if (!detector_ || bgr_frame.empty()) return {};
+        if (!detector_ || gray_frame.empty()) return {};
 
-        updateLuminanceState(bgr_frame, timestamp_ms);
+        updateLuminanceState(gray_frame);
 
         std::vector<int> ids;
         std::vector<std::vector<cv::Point2f>> corners;
-        detector_->detectMarkers(bgr_frame, corners, ids);
+        detector_->detectMarkers(gray_frame, corners, ids);
 
         const float half = cfg_.aruco_marker_size_m * 0.5f;
         const std::vector<cv::Point3f> obj_pts{
@@ -57,12 +57,17 @@ public:
             det.id = ids[i];
             det.z_real_meters = z_real;
             for (int k = 0; k < 4; ++k) {
-                det.corners_norm[2 * k] = corners[i][k].x / static_cast<float>(bgr_frame.cols);
-                det.corners_norm[2 * k + 1] = corners[i][k].y / static_cast<float>(bgr_frame.rows);
+                det.corners_norm[2 * k] = corners[i][k].x / static_cast<float>(gray_frame.cols);
+                det.corners_norm[2 * k + 1] = corners[i][k].y / static_cast<float>(gray_frame.rows);
             }
             detections.push_back(det);
 
-            const float d_med = samplePolygonMedian(disparity_map, corners[i]);
+            std::vector<cv::Point2f> disp_poly(4);
+            for (int k = 0; k < 4; ++k) {
+                disp_poly[k].x = det.corners_norm[2 * k] * static_cast<float>(disparity_map.cols);
+                disp_poly[k].y = det.corners_norm[2 * k + 1] * static_cast<float>(disparity_map.rows);
+            }
+            const float d_med = samplePolygonMedian(disparity_map, disp_poly);
             if (d_med > 1e-4f) {
                 const float s_inst = 1.0f / (z_real * d_med);
                 scale_factor_ = (scale_factor_ <= 0.0f)
@@ -97,11 +102,10 @@ public:
     float scaleFactor() const override { return scale_factor_; }
 
 private:
-    void updateLuminanceState(const cv::Mat& bgr, int64_t /*timestamp_ms*/) {
-        cv::Mat gray;
-        cv::cvtColor(bgr, gray, cv::COLOR_BGR2GRAY);
+    void updateLuminanceState(const cv::Mat& gray) {
+        cv::resize(gray, small_gray_, cv::Size(160, 120), 0, 0, cv::INTER_AREA);
         cv::Scalar mean, stddev;
-        cv::meanStdDev(gray, mean, stddev);
+        cv::meanStdDev(small_gray_, mean, stddev);
         if (has_prev_luma_) {
             if (std::abs(mean[0] - prev_luma_mean_) > cfg_.luminance_jump_threshold ||
                 std::abs(stddev[0] - prev_luma_std_) > cfg_.variance_jump_threshold) {
@@ -143,6 +147,7 @@ private:
     bool has_prev_luma_ = false;
     double prev_luma_mean_ = 0.0;
     double prev_luma_std_ = 0.0;
+    cv::Mat small_gray_;
 };
 
 std::unique_ptr<ICalibrator> createArucoCalibrator() {

@@ -21,6 +21,7 @@ public:
 
     FrameTelemetry processFrame(
         const cv::Mat& bgr_frame,
+        const cv::Mat& gray_frame,
         int64_t timestamp_ms,
         cv::Mat* out_depth_vis = nullptr,
         float tap_u_norm = -1.0f,

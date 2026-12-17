@@ -1,8 +1,11 @@
 #include <jni.h>
 #include <android/log.h>
 #include <opencv2/imgproc.hpp>
+#include <cmath>
+#include <cstdint>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "config_loader.hpp"
 #include "vision_pipeline.hpp"
@@ -56,19 +59,43 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeInit(
 JNIEXPORT jfloatArray JNICALL
 Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
     JNIEnv* env, jobject,
-    jbyteArray nv21Data, jint width, jint height, jlong timestampMs,
-    jboolean wantDepthVis, jfloat tapUNorm, jfloat tapVNorm) {
+    jobject yBuffer, jobject uBuffer, jobject vBuffer,
+    jint width, jint height, jint yRowStride, jint uvRowStride, jint uvPixelStride,
+    jlong timestampMs, jboolean wantDepthVis, jfloat tapUNorm, jfloat tapVNorm) {
     if (!g_pipeline) return nullptr;
 
-    jbyte* bytes = env->GetByteArrayElements(nv21Data, nullptr);
-    cv::Mat yuv(height + height / 2, width, CV_8UC1, reinterpret_cast<unsigned char*>(bytes));
+    auto* y_ptr = static_cast<uint8_t*>(env->GetDirectBufferAddress(yBuffer));
+    auto* u_ptr = static_cast<uint8_t*>(env->GetDirectBufferAddress(uBuffer));
+    auto* v_ptr = static_cast<uint8_t*>(env->GetDirectBufferAddress(vBuffer));
+    if (!y_ptr || !u_ptr || !v_ptr) return nullptr;
+
+    cv::Mat y_plane(height, width, CV_8UC1, y_ptr, yRowStride);
     cv::Mat bgr;
-    cv::cvtColor(yuv, bgr, cv::COLOR_YUV2BGR_NV21);
-    env->ReleaseByteArrayElements(nv21Data, bytes, JNI_ABORT);
+    if (uvPixelStride == 2 && v_ptr + 1 == u_ptr) {
+        cv::Mat uv_plane(height / 2, width / 2, CV_8UC2, v_ptr, uvRowStride);
+        cv::cvtColorTwoPlane(y_plane, uv_plane, bgr, cv::COLOR_YUV2BGR_NV21);
+    } else if (uvPixelStride == 2 && u_ptr + 1 == v_ptr) {
+        cv::Mat uv_plane(height / 2, width / 2, CV_8UC2, u_ptr, uvRowStride);
+        cv::cvtColorTwoPlane(y_plane, uv_plane, bgr, cv::COLOR_YUV2BGR_NV12);
+    } else {
+        std::vector<uint8_t> nv21(static_cast<size_t>(width) * height * 3 / 2);
+        for (int r = 0; r < height; ++r) {
+            std::memcpy(nv21.data() + r * width, y_ptr + r * yRowStride, width);
+        }
+        uint8_t* uv_dst = nv21.data() + width * height;
+        for (int r = 0; r < height / 2; ++r) {
+            for (int c = 0; c < width / 2; ++c) {
+                *uv_dst++ = v_ptr[r * uvRowStride + c * uvPixelStride];
+                *uv_dst++ = u_ptr[r * uvRowStride + c * uvPixelStride];
+            }
+        }
+        cv::Mat yuv(height + height / 2, width, CV_8UC1, nv21.data());
+        cv::cvtColor(yuv, bgr, cv::COLOR_YUV2BGR_NV21);
+    }
 
     cv::Mat depth_vis;
     auto telemetry = g_pipeline->processFrame(
-        bgr, static_cast<int64_t>(timestampMs),
+        bgr, y_plane, static_cast<int64_t>(timestampMs),
         wantDepthVis ? &depth_vis : nullptr,
         tapUNorm, tapVNorm);
 

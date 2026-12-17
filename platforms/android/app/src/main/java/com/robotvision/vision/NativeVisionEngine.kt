@@ -1,7 +1,9 @@
 package com.robotvision.vision
 
 import android.content.Context
+import androidx.camera.core.ImageProxy
 import java.io.File
+import java.nio.ByteBuffer
 
 class NativeVisionEngine {
     companion object {
@@ -22,10 +24,18 @@ class NativeVisionEngine {
     }
 
     fun processFrame(
-        nv21: ByteArray, width: Int, height: Int, timestampMs: Long,
+        image: ImageProxy, timestampMs: Long,
         wantDepthVis: Boolean, tapUNorm: Float, tapVNorm: Float
     ): VisionResult? {
-        val raw = nativeProcessFrame(nv21, width, height, timestampMs, wantDepthVis, tapUNorm, tapVNorm) ?: return null
+        val yPlane = image.planes[0]
+        val uPlane = image.planes[1]
+        val vPlane = image.planes[2]
+        val raw = nativeProcessFrame(
+            yPlane.buffer, uPlane.buffer, vPlane.buffer,
+            image.width, image.height,
+            yPlane.rowStride, uPlane.rowStride, uPlane.pixelStride,
+            timestampMs, wantDepthVis, tapUNorm, tapVNorm
+        ) ?: return null
         if (raw.size < 7) return null
 
         val state = CalibrationState.fromCode(raw[0].toInt())
@@ -76,8 +86,9 @@ class NativeVisionEngine {
 
     private external fun nativeInit(yoloPath: String, depthPath: String, intrinsicsPath: String, configPath: String): Boolean
     private external fun nativeProcessFrame(
-        nv21Data: ByteArray, width: Int, height: Int, timestampMs: Long,
-        wantDepthVis: Boolean, tapUNorm: Float, tapVNorm: Float
+        yBuffer: ByteBuffer, uBuffer: ByteBuffer, vBuffer: ByteBuffer,
+        width: Int, height: Int, yRowStride: Int, uvRowStride: Int, uvPixelStride: Int,
+        timestampMs: Long, wantDepthVis: Boolean, tapUNorm: Float, tapVNorm: Float
     ): FloatArray?
     private external fun nativeCopyDepthRgba(outRgba: ByteArray): Boolean
     private external fun nativeReloadDepthModel(

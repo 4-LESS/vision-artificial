@@ -11,7 +11,7 @@ public:
     virtual ~ICalibrator() = default;
     virtual void configure(const CameraIntrinsics& intrinsics, const PipelineConfig& cfg) = 0;
     virtual std::vector<ArucoDetection> update(
-        const cv::Mat& bgr_frame,
+        const cv::Mat& gray_frame,
         const cv::Mat& disparity_map,
         int64_t timestamp_ms) = 0;
     virtual void reset() = 0;

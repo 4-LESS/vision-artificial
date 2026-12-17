@@ -25,6 +25,7 @@ VisionPipeline::VisionPipeline(
 
 FrameTelemetry VisionPipeline::processFrame(
     const cv::Mat& bgr_frame,
+    const cv::Mat& gray_frame,
     int64_t timestamp_ms,
     cv::Mat* out_depth_vis,
     float tap_u_norm,
@@ -40,7 +41,8 @@ FrameTelemetry VisionPipeline::processFrame(
     const auto td0 = std::chrono::steady_clock::now();
     cv::Mat disparity = depth_estimator_ ? depth_estimator_->estimate(bgr_frame) : cv::Mat{};
     const auto td1 = std::chrono::steady_clock::now();
-    auto arucos = calibrator_ ? calibrator_->update(bgr_frame, disparity, timestamp_ms) : std::vector<ArucoDetection>{};
+    const cv::Mat& aruco_input = gray_frame.empty() ? bgr_frame : gray_frame;
+    auto arucos = calibrator_ ? calibrator_->update(aruco_input, disparity, timestamp_ms) : std::vector<ArucoDetection>{};
 
     const float scale = calibrator_ ? calibrator_->scaleFactor() : 0.0f;
     for (auto& p : persons) {
