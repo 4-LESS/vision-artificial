@@ -118,8 +118,8 @@ class HudController(
         val fps = if (result.inferenceMs > 0f) 1000f / result.inferenceMs else 0f
         metricsText.post {
             metricsText.text = String.format(
-                "[%s] | FPS: %.1f | Depth: %.0f ms | Total: %.0f ms",
-                result.activeDepthModelId, fps, result.depthInferenceMs, result.inferenceMs
+                "[%s] | Main: %.1f FPS | Depth: %.0f ms",
+                result.activeDepthModelId, fps, result.depthInferenceMs
             )
         }
     }

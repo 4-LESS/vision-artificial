@@ -1,9 +1,11 @@
 #pragma once
 
+#include "async_depth_worker.hpp"
 #include "interfaces/i_calibrator.hpp"
 #include "interfaces/i_depth_estimator.hpp"
 #include "interfaces/i_detector.hpp"
 #include "types.hpp"
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <opencv2/core.hpp>
@@ -33,12 +35,19 @@ private:
     float sampleTorsoMedianDisparity(const cv::Mat& disparity_map, const PersonDetection& det) const;
 
     std::unique_ptr<IDetector> detector_;
-    std::unique_ptr<IDepthEstimator> depth_estimator_;
+    std::unique_ptr<AsyncDepthWorker> depth_worker_;
     std::unique_ptr<ICalibrator> calibrator_;
     CameraIntrinsics intrinsics_;
     PipelineConfig config_;
     std::mutex swap_mutex_;
     std::string active_depth_model_id_ = "default";
+    uint64_t frame_counter_ = 0;
+    uint64_t last_calibrated_depth_frame_id_ = 0;
+    struct ArucoHistoryEntry {
+        uint64_t frame_id = 0;
+        std::vector<ArucoDetection> detections;
+    };
+    std::deque<ArucoHistoryEntry> aruco_history_;
 };
 
 std::unique_ptr<IDetector> createYoloOnnxDetector();

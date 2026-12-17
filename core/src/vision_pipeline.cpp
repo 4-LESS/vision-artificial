@@ -3,6 +3,7 @@
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <vector>
 
 namespace robot_vision {
@@ -14,7 +15,7 @@ VisionPipeline::VisionPipeline(
     const CameraIntrinsics& intrinsics,
     const PipelineConfig& config)
     : detector_(std::move(detector)),
-      depth_estimator_(std::move(depth_estimator)),
+      depth_worker_(std::make_unique<AsyncDepthWorker>(std::move(depth_estimator))),
       calibrator_(std::move(calibrator)),
       intrinsics_(intrinsics),
       config_(config) {
@@ -37,12 +38,33 @@ FrameTelemetry VisionPipeline::processFrame(
     std::unique_lock<std::mutex> lock(swap_mutex_, std::try_to_lock);
     if (!lock.owns_lock() || bgr_frame.empty()) return telemetry;
 
+    const uint64_t fid = ++frame_counter_;
+    if (depth_worker_) {
+        depth_worker_->submitFrame(fid, timestamp_ms, bgr_frame);
+    }
+
     auto persons = detector_ ? detector_->detect(bgr_frame) : std::vector<PersonDetection>{};
-    const auto td0 = std::chrono::steady_clock::now();
-    cv::Mat disparity = depth_estimator_ ? depth_estimator_->estimate(bgr_frame) : cv::Mat{};
-    const auto td1 = std::chrono::steady_clock::now();
     const cv::Mat& aruco_input = gray_frame.empty() ? bgr_frame : gray_frame;
-    auto arucos = calibrator_ ? calibrator_->update(aruco_input, disparity, timestamp_ms) : std::vector<ArucoDetection>{};
+    auto arucos = calibrator_ ? calibrator_->detectOnly(aruco_input, timestamp_ms) : std::vector<ArucoDetection>{};
+
+    if (!arucos.empty()) {
+        aruco_history_.push_back({fid, arucos});
+        if (aruco_history_.size() > 8) aruco_history_.pop_front();
+    }
+
+    DepthResult depth_res = depth_worker_ ? depth_worker_->getLatestDepth() : DepthResult{};
+    const cv::Mat& disparity = depth_res.depth_map;
+
+    if (calibrator_ && !disparity.empty() && depth_res.frame_id > last_calibrated_depth_frame_id_) {
+        for (auto it = aruco_history_.rbegin(); it != aruco_history_.rend(); ++it) {
+            const int64_t diff = static_cast<int64_t>(depth_res.frame_id) - static_cast<int64_t>(it->frame_id);
+            if (std::abs(diff) <= 1) {
+                calibrator_->calibrateFromDepth(disparity, it->detections, timestamp_ms);
+                last_calibrated_depth_frame_id_ = depth_res.frame_id;
+                break;
+            }
+        }
+    }
 
     const float scale = calibrator_ ? calibrator_->scaleFactor() : 0.0f;
     for (auto& p : persons) {
@@ -73,7 +95,8 @@ FrameTelemetry VisionPipeline::processFrame(
     telemetry.calibration_state = calibrator_ ? calibrator_->state() : CalibrationState::NEEDS_RECALIBRATION;
     telemetry.scale_factor = scale;
     telemetry.inference_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
-    telemetry.depth_inference_ms = std::chrono::duration<float, std::milli>(td1 - td0).count();
+    telemetry.depth_inference_ms = depth_res.inference_ms;
+    telemetry.depth_age_ms = (depth_res.timestamp_ms > 0) ? static_cast<float>(timestamp_ms - depth_res.timestamp_ms) : 0.0f;
     telemetry.active_depth_model_id = active_depth_model_id_;
     telemetry.persons = std::move(persons);
     telemetry.arucos = std::move(arucos);
@@ -82,21 +105,16 @@ FrameTelemetry VisionPipeline::processFrame(
 
 bool VisionPipeline::reloadDepthModel(const DepthModelConfig& cfg) {
     std::lock_guard<std::mutex> lock(swap_mutex_);
-    depth_estimator_.reset();
-    try {
-        auto next_depth = createDepthAnythingOnnx();
-        if (!next_depth || !next_depth->init(cfg)) {
-            return false;
-        }
-        depth_estimator_ = std::move(next_depth);
-        active_depth_model_id_ = cfg.id;
-        if (calibrator_) {
-            calibrator_->reset();
-        }
-        return true;
-    } catch (...) {
+    if (!depth_worker_ || !depth_worker_->reloadModel(cfg)) {
         return false;
     }
+    active_depth_model_id_ = cfg.id;
+    last_calibrated_depth_frame_id_ = 0;
+    aruco_history_.clear();
+    if (calibrator_) {
+        calibrator_->reset();
+    }
+    return true;
 }
 
 float VisionPipeline::sampleTorsoMedianDisparity(const cv::Mat& disparity_map, const PersonDetection& det) const {

@@ -14,6 +14,13 @@ public:
         const cv::Mat& gray_frame,
         const cv::Mat& disparity_map,
         int64_t timestamp_ms) = 0;
+    virtual std::vector<ArucoDetection> detectOnly(
+        const cv::Mat& gray_frame,
+        int64_t timestamp_ms) = 0;
+    virtual void calibrateFromDepth(
+        const cv::Mat& disparity_map,
+        const std::vector<ArucoDetection>& arucos,
+        int64_t timestamp_ms) = 0;
     virtual void reset() = 0;
     virtual CalibrationState state() const = 0;
     virtual float scaleFactor() const = 0;

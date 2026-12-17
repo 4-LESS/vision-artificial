@@ -28,6 +28,14 @@ public:
         const cv::Mat& gray_frame,
         const cv::Mat& disparity_map,
         int64_t timestamp_ms) override {
+        auto detections = detectOnly(gray_frame, timestamp_ms);
+        calibrateFromDepth(disparity_map, detections, timestamp_ms);
+        return detections;
+    }
+
+    std::vector<ArucoDetection> detectOnly(
+        const cv::Mat& gray_frame,
+        int64_t timestamp_ms) override {
         if (!detector_ || gray_frame.empty()) return {};
 
         updateLuminanceState(gray_frame);
@@ -61,21 +69,6 @@ public:
                 det.corners_norm[2 * k + 1] = corners[i][k].y / static_cast<float>(gray_frame.rows);
             }
             detections.push_back(det);
-
-            std::vector<cv::Point2f> disp_poly(4);
-            for (int k = 0; k < 4; ++k) {
-                disp_poly[k].x = det.corners_norm[2 * k] * static_cast<float>(disparity_map.cols);
-                disp_poly[k].y = det.corners_norm[2 * k + 1] * static_cast<float>(disparity_map.rows);
-            }
-            const float d_med = samplePolygonMedian(disparity_map, disp_poly);
-            if (d_med > 1e-4f) {
-                const float s_inst = 1.0f / (z_real * d_med);
-                scale_factor_ = (scale_factor_ <= 0.0f)
-                    ? s_inst
-                    : (cfg_.ema_alpha * s_inst + (1.0f - cfg_.ema_alpha) * scale_factor_);
-                last_calibrated_ms_ = timestamp_ms;
-                state_ = CalibrationState::CALIBRATED;
-            }
         }
 
         if (detections.empty() && last_calibrated_ms_ > 0) {
@@ -87,6 +80,29 @@ public:
             }
         }
         return detections;
+    }
+
+    void calibrateFromDepth(
+        const cv::Mat& disparity_map,
+        const std::vector<ArucoDetection>& arucos,
+        int64_t timestamp_ms) override {
+        if (disparity_map.empty() || arucos.empty()) return;
+        for (const auto& det : arucos) {
+            std::vector<cv::Point2f> disp_poly(4);
+            for (int k = 0; k < 4; ++k) {
+                disp_poly[k].x = det.corners_norm[2 * k] * static_cast<float>(disparity_map.cols);
+                disp_poly[k].y = det.corners_norm[2 * k + 1] * static_cast<float>(disparity_map.rows);
+            }
+            const float d_med = samplePolygonMedian(disparity_map, disp_poly);
+            if (d_med > 1e-4f) {
+                const float s_inst = 1.0f / (det.z_real_meters * d_med);
+                scale_factor_ = (scale_factor_ <= 0.0f)
+                    ? s_inst
+                    : (cfg_.ema_alpha * s_inst + (1.0f - cfg_.ema_alpha) * scale_factor_);
+                last_calibrated_ms_ = timestamp_ms;
+                state_ = CalibrationState::CALIBRATED;
+            }
+        }
     }
 
     void reset() override {

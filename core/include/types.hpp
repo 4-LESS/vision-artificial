@@ -44,6 +44,7 @@ struct FrameTelemetry {
     float scale_factor = 0.0f;
     float inference_ms = 0.0f;
     float depth_inference_ms = 0.0f;
+    float depth_age_ms = 0.0f;
     std::string active_depth_model_id = "default";
     float tap_z_meters = -1.0f;
     std::vector<PersonDetection> persons;

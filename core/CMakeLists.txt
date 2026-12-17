@@ -12,6 +12,7 @@ add_library(robot_vision_core STATIC
     src/yolo_onnx_detector.cpp
     src/depth_anything_onnx.cpp
     src/aruco_calibrator.cpp
+    src/async_depth_worker.cpp
     src/vision_pipeline.cpp
 )
 
