@@ -16,7 +16,11 @@ struct DepthResult {
     uint64_t frame_id = 0;
     int64_t timestamp_ms = 0;
     float inference_ms = 0.0f;
+    float server_infer_ms = 0.0f;
+    float rtt_ms = 0.0f;
     bool fallback_active = false;
+    bool has_remote_detections = false;
+    std::vector<PersonDetection> remote_detections;
     cv::Mat depth_map;
 };
 

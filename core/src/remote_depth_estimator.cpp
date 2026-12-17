@@ -30,7 +30,9 @@ struct RvdpResponseHeader {
     float min_val;
     float max_val;
     float server_infer_ms;
-    uint32_t payload_len;
+    uint16_t num_detections;
+    uint16_t reserved;
+    uint32_t depth_payload_len;
 };
 #pragma pack(pop)
 } // namespace
@@ -127,6 +129,20 @@ bool RemoteDepthEstimator::recvAll(uint8_t* data, size_t len) {
 }
 
 cv::Mat RemoteDepthEstimator::estimate(const cv::Mat& bgr_frame) {
+    std::vector<PersonDetection> dets;
+    bool has_dets = false;
+    float srv_ms = 0.0f;
+    return estimateWithDetections(bgr_frame, dets, has_dets, srv_ms);
+}
+
+cv::Mat RemoteDepthEstimator::estimateWithDetections(
+    const cv::Mat& bgr_frame,
+    std::vector<PersonDetection>& out_dets,
+    bool& out_has_dets,
+    float& out_server_ms) {
+    out_dets.clear();
+    out_has_dets = false;
+    out_server_ms = 0.0f;
     if (bgr_frame.empty()) return {};
 
     if (ensureConnected()) {
@@ -144,10 +160,31 @@ cv::Mat RemoteDepthEstimator::estimate(const cv::Mat& bgr_frame) {
             if (sendAll(reinterpret_cast<const uint8_t*>(&req), sizeof(req)) &&
                 sendAll(jpg.data(), jpg.size()) &&
                 recvAll(reinterpret_cast<uint8_t*>(&resp), sizeof(resp)) &&
-                std::memcmp(resp.magic, "RVR1", 4) == 0 &&
-                resp.payload_len == static_cast<uint32_t>(resp.out_w) * resp.out_h * sizeof(uint16_t)) {
+                std::memcmp(resp.magic, "RVR2", 4) == 0 &&
+                resp.depth_payload_len == static_cast<uint32_t>(resp.out_w) * resp.out_h * sizeof(uint16_t)) {
+                bool ok = true;
+                if (resp.num_detections > 0) {
+                    std::vector<float> det_buf(static_cast<size_t>(resp.num_detections) * 5);
+                    ok = recvAll(reinterpret_cast<uint8_t*>(det_buf.data()), det_buf.size() * sizeof(float));
+                    if (ok) {
+                        out_dets.reserve(resp.num_detections);
+                        for (uint16_t i = 0; i < resp.num_detections; ++i) {
+                            const float x1 = det_buf[i * 5 + 0];
+                            const float y1 = det_buf[i * 5 + 1];
+                            const float x2 = det_buf[i * 5 + 2];
+                            const float y2 = det_buf[i * 5 + 3];
+                            PersonDetection p;
+                            p.u_norm = (x1 + x2) * 0.5f;
+                            p.v_norm = (y1 + y2) * 0.5f;
+                            p.width_norm = std::max(0.0f, x2 - x1);
+                            p.height_norm = std::max(0.0f, y2 - y1);
+                            p.confidence = det_buf[i * 5 + 4];
+                            out_dets.push_back(p);
+                        }
+                    }
+                }
                 std::vector<uint16_t> u16(static_cast<size_t>(resp.out_w) * resp.out_h);
-                if (recvAll(reinterpret_cast<uint8_t*>(u16.data()), resp.payload_len)) {
+                if (ok && recvAll(reinterpret_cast<uint8_t*>(u16.data()), resp.depth_payload_len)) {
                     cv::Mat out(resp.out_h, resp.out_w, CV_32FC1);
                     const float span = resp.max_val - resp.min_val;
                     for (int y = 0; y < resp.out_h; ++y) {
@@ -158,6 +195,8 @@ cv::Mat RemoteDepthEstimator::estimate(const cv::Mat& bgr_frame) {
                         }
                     }
                     fallback_active_ = false;
+                    out_has_dets = cfg_.remote_detection;
+                    out_server_ms = resp.server_infer_ms;
                     return out;
                 }
             }
@@ -166,6 +205,8 @@ cv::Mat RemoteDepthEstimator::estimate(const cv::Mat& bgr_frame) {
         fallback_active_ = true;
     }
 
+    out_dets.clear();
+    out_has_dets = false;
     return local_fallback_ ? local_fallback_->estimate(bgr_frame) : cv::Mat{};
 }
 

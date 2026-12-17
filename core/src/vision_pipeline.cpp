@@ -43,7 +43,13 @@ FrameTelemetry VisionPipeline::processFrame(
         depth_worker_->submitFrame(fid, timestamp_ms, bgr_frame);
     }
 
-    auto persons = detector_ ? detector_->detect(bgr_frame) : std::vector<PersonDetection>{};
+    DepthResult depth_res = depth_worker_ ? depth_worker_->getLatestDepth() : DepthResult{};
+    const cv::Mat& disparity = depth_res.depth_map;
+    const bool use_remote_dets = remote_detection_ && !depth_res.fallback_active && depth_res.has_remote_detections;
+    std::vector<PersonDetection> persons = use_remote_dets
+        ? depth_res.remote_detections
+        : (detector_ ? detector_->detect(bgr_frame) : std::vector<PersonDetection>{});
+
     const cv::Mat& aruco_input = gray_frame.empty() ? bgr_frame : gray_frame;
     auto arucos = calibrator_ ? calibrator_->detectOnly(aruco_input, timestamp_ms) : std::vector<ArucoDetection>{};
 
@@ -51,9 +57,6 @@ FrameTelemetry VisionPipeline::processFrame(
         aruco_history_.push_back({fid, arucos});
         if (aruco_history_.size() > 8) aruco_history_.pop_front();
     }
-
-    DepthResult depth_res = depth_worker_ ? depth_worker_->getLatestDepth() : DepthResult{};
-    const cv::Mat& disparity = depth_res.depth_map;
 
     if (calibrator_ && !disparity.empty() && depth_res.frame_id > last_calibrated_depth_frame_id_) {
         for (auto it = aruco_history_.rbegin(); it != aruco_history_.rend(); ++it) {
@@ -92,11 +95,27 @@ FrameTelemetry VisionPipeline::processFrame(
     }
 
     const auto t1 = std::chrono::steady_clock::now();
+    local_ts_window_.push_back(timestamp_ms);
+    while (!local_ts_window_.empty() && (timestamp_ms - local_ts_window_.front()) > 1000) {
+        local_ts_window_.pop_front();
+    }
+    if (depth_res.frame_id > last_ai_frame_id_) {
+        last_ai_frame_id_ = depth_res.frame_id;
+        ai_ts_window_.push_back(timestamp_ms);
+    }
+    while (!ai_ts_window_.empty() && (timestamp_ms - ai_ts_window_.front()) > 1000) {
+        ai_ts_window_.pop_front();
+    }
+
     telemetry.calibration_state = calibrator_ ? calibrator_->state() : CalibrationState::NEEDS_RECALIBRATION;
     telemetry.scale_factor = scale;
     telemetry.inference_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
     telemetry.depth_inference_ms = depth_res.inference_ms;
     telemetry.depth_age_ms = (depth_res.timestamp_ms > 0) ? static_cast<float>(timestamp_ms - depth_res.timestamp_ms) : 0.0f;
+    telemetry.local_loop_fps = static_cast<float>(local_ts_window_.size());
+    telemetry.ai_effective_fps = static_cast<float>(ai_ts_window_.size());
+    telemetry.rtt_ms = (using_remote_depth_ && !depth_res.fallback_active) ? depth_res.rtt_ms : depth_res.inference_ms;
+    telemetry.server_infer_ms = depth_res.server_infer_ms;
     telemetry.active_depth_model_id = active_depth_model_id_;
     telemetry.using_remote_depth = using_remote_depth_;
     telemetry.remote_fallback_active = using_remote_depth_ && depth_res.fallback_active;
@@ -112,7 +131,10 @@ bool VisionPipeline::reloadDepthModel(const DepthModelConfig& cfg) {
     }
     active_depth_model_id_ = cfg.id;
     using_remote_depth_ = (cfg.execution_provider == "remote");
+    remote_detection_ = cfg.remote_detection;
     last_calibrated_depth_frame_id_ = 0;
+    last_ai_frame_id_ = 0;
+    ai_ts_window_.clear();
     aruco_history_.clear();
     if (calibrator_) {
         calibrator_->reset();

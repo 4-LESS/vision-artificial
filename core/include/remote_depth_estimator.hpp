@@ -16,6 +16,11 @@ public:
     bool init(const std::string& model_path, const PipelineConfig& cfg) override;
     bool init(const DepthModelConfig& cfg) override;
     cv::Mat estimate(const cv::Mat& bgr_frame) override;
+    cv::Mat estimateWithDetections(
+        const cv::Mat& bgr_frame,
+        std::vector<PersonDetection>& out_dets,
+        bool& out_has_dets,
+        float& out_server_ms) override;
     bool isFallbackActive() const override { return fallback_active_; }
 
 private:

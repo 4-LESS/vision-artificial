@@ -42,8 +42,12 @@ private:
     std::mutex swap_mutex_;
     std::string active_depth_model_id_ = "default";
     bool using_remote_depth_ = false;
+    bool remote_detection_ = false;
     uint64_t frame_counter_ = 0;
     uint64_t last_calibrated_depth_frame_id_ = 0;
+    uint64_t last_ai_frame_id_ = 0;
+    std::deque<int64_t> local_ts_window_;
+    std::deque<int64_t> ai_ts_window_;
     struct ArucoHistoryEntry {
         uint64_t frame_id = 0;
         std::vector<ArucoDetection> detections;

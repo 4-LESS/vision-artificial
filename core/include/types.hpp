@@ -41,6 +41,7 @@ struct DepthModelConfig {
     int remote_port = 5005;
     int remote_timeout_ms = 200;
     int jpeg_quality = 85;
+    bool remote_detection = false;
     std::string fallback_local_model_id;
     std::string fallback_local_model_path;
 };
@@ -52,6 +53,10 @@ struct FrameTelemetry {
     float inference_ms = 0.0f;
     float depth_inference_ms = 0.0f;
     float depth_age_ms = 0.0f;
+    float local_loop_fps = 0.0f;
+    float ai_effective_fps = 0.0f;
+    float rtt_ms = 0.0f;
+    float server_infer_ms = 0.0f;
     std::string active_depth_model_id = "default";
     bool using_remote_depth = false;
     bool remote_fallback_active = false;

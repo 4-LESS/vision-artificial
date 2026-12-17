@@ -95,7 +95,12 @@ void AsyncDepthWorker::workerLoop() {
         }
 
         const auto t0 = std::chrono::steady_clock::now();
-        cv::Mat depth = estimator_ ? estimator_->estimate(frame) : cv::Mat{};
+        std::vector<PersonDetection> dets;
+        bool has_dets = false;
+        float srv_ms = 0.0f;
+        cv::Mat depth = estimator_
+            ? estimator_->estimateWithDetections(frame, dets, has_dets, srv_ms)
+            : cv::Mat{};
         const bool fb = estimator_ ? estimator_->isFallbackActive() : false;
         const auto t1 = std::chrono::steady_clock::now();
         const float ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
@@ -105,7 +110,11 @@ void AsyncDepthWorker::workerLoop() {
             latest_result_.frame_id = fid;
             latest_result_.timestamp_ms = ts;
             latest_result_.inference_ms = ms;
+            latest_result_.rtt_ms = ms;
+            latest_result_.server_infer_ms = srv_ms;
             latest_result_.fallback_active = fb;
+            latest_result_.has_remote_detections = has_dets;
+            latest_result_.remote_detections = std::move(dets);
             latest_result_.depth_map = std::move(depth);
         }
 
