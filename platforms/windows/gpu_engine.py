@@ -9,6 +9,8 @@ import onnxruntime as ort
 
 class GpuDepthEngine:
     def __init__(self, model_path: str, norm_type: str = "imagenet") -> None:
+        if hasattr(ort, "preload_dlls"):
+            ort.preload_dlls(cuda=True, cudnn=True)
         self.model_path = str(Path(model_path))
         self.norm_type = norm_type
         providers = ["CUDAExecutionProvider", "CPUExecutionProvider"]
