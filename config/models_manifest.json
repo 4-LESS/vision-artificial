@@ -1,58 +1,34 @@
 {
   "models": [
     {
-      "id": "dav2_remote_usb",
+      "id": "remote_usb",
       "ep": "remote",
       "host": "127.0.0.1",
       "port": 5005,
-      "input_size": [224, 168],
+      "input_size": [448, 336],
       "timeout_ms": 200,
-      "fallback_model": "dav2_168x224_fp32"
+      "remote_detection": true,
+      "fallback_model": "local_cpu_fallback"
     },
     {
-      "id": "dav2_remote_wifi",
+      "id": "remote_wifi",
       "ep": "remote",
       "host": "192.168.1.100",
       "port": 5005,
-      "input_size": [224, 168],
+      "input_size": [448, 336],
       "timeout_ms": 250,
-      "fallback_model": "dav2_168x224_fp32"
+      "remote_detection": true,
+      "fallback_model": "local_cpu_fallback"
     },
     {
-      "id": "dav2_168x224_fp32",
+      "id": "local_cpu_fallback",
+      "ep": "xnnpack",
       "file": "depth_v2_168x224_fp32.onnx",
       "input_size": [224, 168],
       "norm": "imagenet",
       "threads": 4,
       "ort_fallback_threads": 1,
-      "ep": "xnnpack"
-    },
-    {
-      "id": "dav2_168x224_int8",
-      "file": "depth_v2_168x224_int8.onnx",
-      "input_size": [224, 168],
-      "norm": "imagenet",
-      "threads": 4,
-      "ort_fallback_threads": 1,
-      "ep": "xnnpack"
-    },
-    {
-      "id": "dav2_224_fp32",
-      "file": "depth_v2_224_fp32.onnx",
-      "input_size": 224,
-      "norm": "imagenet",
-      "threads": 4,
-      "ort_fallback_threads": 1,
-      "ep": "cpu"
-    },
-    {
-      "id": "dav2_224_int8",
-      "file": "depth_v2_224_int8.onnx",
-      "input_size": 224,
-      "norm": "imagenet",
-      "threads": 4,
-      "ort_fallback_threads": 1,
-      "ep": "cpu"
+      "remote_detection": false
     }
   ]
 }
