@@ -7,7 +7,10 @@
 #include <opencv2/dnn.hpp>
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
+#include <array>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace robot_vision {
 
@@ -19,13 +22,19 @@ public:
         cfg_ = cfg;
         Ort::SessionOptions opts;
         opts.SetIntraOpNumThreads(4);
+        opts.SetInterOpNumThreads(1);
         opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
 #if __has_include(<nnapi_provider_factory.h>)
         OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
 #endif
         try {
             session_ = std::make_unique<Ort::Session>(env_, model_path.c_str(), opts);
+            Ort::AllocatorWithDefaultOptions allocator;
+            input_name_ = session_->GetInputNameAllocated(0, allocator).get();
+            output_name_ = session_->GetOutputNameAllocated(0, allocator).get();
+            input_tensor_.resize(static_cast<size_t>(3) * cfg_.yolo_input_width * cfg_.yolo_input_height);
         } catch (...) {
+            session_.reset();
             return false;
         }
         return session_ != nullptr;
@@ -36,30 +45,28 @@ public:
 
         const int in_w = cfg_.yolo_input_width;
         const int in_h = cfg_.yolo_input_height;
-        cv::Mat resized, rgb, float_img;
-        cv::resize(bgr_frame, resized, cv::Size(in_w, in_h));
-        cv::cvtColor(resized, rgb, cv::COLOR_BGR2RGB);
-        rgb.convertTo(float_img, CV_32FC3, 1.0 / 255.0);
+        const size_t needed = static_cast<size_t>(3) * in_h * in_w;
+        if (input_tensor_.size() != needed) input_tensor_.resize(needed);
 
-        std::vector<float> input_tensor(3 * in_h * in_w);
+        cv::resize(bgr_frame, resized_, cv::Size(in_w, in_h));
+        cv::cvtColor(resized_, rgb_, cv::COLOR_BGR2RGB);
+        rgb_.convertTo(float_img_, CV_32FC3, 1.0 / 255.0);
+
         std::vector<cv::Mat> chw(3);
         for (int c = 0; c < 3; ++c) {
-            chw[c] = cv::Mat(in_h, in_w, CV_32FC1, input_tensor.data() + c * in_h * in_w);
+            chw[c] = cv::Mat(in_h, in_w, CV_32FC1, input_tensor_.data() + c * in_h * in_w);
         }
-        cv::split(float_img, chw);
+        cv::split(float_img_, chw);
 
         std::array<int64_t, 4> input_shape{1, 3, in_h, in_w};
         Ort::MemoryInfo mem_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
         Ort::Value input_val = Ort::Value::CreateTensor<float>(
-            mem_info, input_tensor.data(), input_tensor.size(), input_shape.data(), input_shape.size());
+            mem_info, input_tensor_.data(), input_tensor_.size(), input_shape.data(), input_shape.size());
 
-        Ort::AllocatorWithDefaultOptions allocator;
-        auto in_name = session_->GetInputNameAllocated(0, allocator);
-        auto out_name = session_->GetOutputNameAllocated(0, allocator);
-        const char* in_names[] = {in_name.get()};
-        const char* out_names[] = {out_name.get()};
-
+        const char* in_names[] = {input_name_.c_str()};
+        const char* out_names[] = {output_name_.c_str()};
         auto outputs = session_->Run(Ort::RunOptions{nullptr}, in_names, &input_val, 1, out_names, 1);
+
         const float* data = outputs[0].GetTensorData<float>();
         auto shape = outputs[0].GetTensorTypeAndShapeInfo().GetShape();
         if (shape.size() != 3) return {};
@@ -108,6 +115,10 @@ private:
     Ort::Env env_;
     std::unique_ptr<Ort::Session> session_;
     PipelineConfig cfg_;
+    std::string input_name_;
+    std::string output_name_;
+    std::vector<float> input_tensor_;
+    cv::Mat resized_, rgb_, float_img_;
 };
 
 std::unique_ptr<IDetector> createYoloOnnxDetector() {

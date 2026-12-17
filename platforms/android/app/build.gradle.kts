@@ -20,8 +20,9 @@ android {
 
         externalNativeBuild {
             cmake {
-                cppFlags += "-std=c++17"
+                cppFlags += listOf("-std=c++17", "-O3", "-DNDEBUG")
                 arguments += listOf(
+                    "-DCMAKE_BUILD_TYPE=Release",
                     "-DANDROID_STL=c++_shared",
                     "-DOpenCV_DIR=${System.getenv("OPENCV_ANDROID_SDK") ?: ""}/native/jni"
                 )
