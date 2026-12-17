@@ -34,7 +34,8 @@ El núcleo (`core/`) es una librería C++17 pura sin conocimiento del sistema op
    - Las distancias de personas ($Z_{\text{persona}} = \frac{1}{s \cdot d_{\text{torso}}}$) se muestrean directamente sobre la resolución nativa del último mapa de profundidad disponible.
 4. **Salida:** `FrameTelemetry` retorna al puente JNI y se renderiza en `OverlayView` y `HudController`.
 
-## Offloading GPU por TCP (`RVDP v1`, v0.1.3)
-- `RemoteDepthEstimator` (`core/`, sockets POSIX con `TCP_NODELAY`) envía el frame reescalado en JPEG (`RVQ1`: header 20 B + payload) hacia `platforms/windows/` (`PySide6` + `onnxruntime-gpu` CUDA).
-- El servidor responde `RVR1` (header 32 B + mapa `uint16[out_w * out_h]` normalizado con `min_val`/`max_val`), reconstruido en `core/` a `CV_32FC1`.
-- Ante desconexión o timeout (`200–250 ms`), `RemoteDepthEstimator` activa automáticamente el **fallback local CPU** (`dav2_168x224_fp32`) y reintenta reconectar cada 3 s sin bloquear el lazo principal.
+## Offloading GPU por TCP (`RVDP v1.1`, v0.1.3.1)
+- `RemoteDepthEstimator` (`core/`, sockets POSIX con `TCP_NODELAY`) envía el frame `448×336` en JPEG (`RVQ1`: header 20 B + payload) hacia `platforms/windows/` (`PySide6` + `onnxruntime-gpu` CUDA).
+- El servidor ejecuta **YOLO11 + Depth Anything V2 (Small/Base)** en GPU con *hot-swap* en caliente y responde `RVR2` (header 36 B + `num_detections * 20 B` + mapa `uint16[out_w * out_h]`), reconstruido en `core/` a `CV_32FC1`.
+- En modo remoto (`remote_detection = true`), Android omite `YOLO` local (modo Solo-ArUco + fusión métrica), y ante desconexión o timeout (`200–250 ms`) activa **fallback automático** a `YOLO + Depth` local en CPU.
+- **Contenedor 4:3 y Métricas:** `PreviewView` (`FIT_CENTER`) y `OverlayView` viven dentro de un contenedor 4:3 exacto; el HUD separa `Cam FPS`, `AI FPS` (por `frame_id` nuevo), `RTT`, `GPU ms` y `Age ms`.

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.3.1] - 2026-12-17
+### Correcciones y Optimización
+- Contenedor con relación de aspecto fija `4:3` (`FIT_CENTER`) envolviendo `PreviewView` y `OverlayView` en Android para eliminar el estiramiento de pantalla y garantizar alineación 1:1 de cajas y marcadores ArUco.
+- Separación de métricas en `core/` y HUD entre FPS del lazo local (`Cam/ArUco`), FPS efectivo de inferencia (`AI FPS` medido por `frame_id` nuevo), `RTT`, `GPU ms` y `Age ms`.
+
+### Alcance Incluido
+- Actualización del protocolo binario a `RVDP v1.1` (`RVR2`) transportando detecciones YOLO + mapa de profundidad `uint16` en un solo paquete sincronizado por `frame_id`.
+- Inferencia conjunta `YOLO + Depth` en `platforms/windows/` con soporte para `Depth Anything V2 Base/Small` (`308x420` / `392x518`), `YOLO11s 640` y cambio de modelos en caliente desde la UI de Windows.
+- Manifiesto móvil simplificado (`remote_usb`, `remote_wifi`, `local_cpu_fallback`) y modo ArUco-only en Android con *fallback* automático completo a CPU local.
+
 ## [0.1.3] - 2026-12-16
 ### Alcance Incluido
 - Protocolo TCP binario ligero (`RVDP v1`) con `TCP_NODELAY`, `frame_id`, compresión JPEG en subida y empaquetado `uint16` + `(min, max)` en bajada.

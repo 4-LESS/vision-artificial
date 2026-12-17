@@ -1,7 +1,8 @@
 # Licencias y Ruta de Migración
 
 ## Componentes de v0.1
-- **Depth Anything V2 Small:** Licencia **Apache 2.0** (permisiva, apta para uso académico y comercial).
+- **Depth Anything V2 Small (`vits`):** Licencia **Apache 2.0** (permisiva, apta para uso académico y comercial).
+- **Depth Anything V2 Base (`vitb`):** Licencia **CC-BY-NC-4.0** (uso académico / no comercial en offloading GPU v0.1.3.1).
 - **OpenCV:** Licencia **Apache 2.0** (OpenCV >= 4.5).
 - **ONNX Runtime:** Licencia **MIT**.
 - **YOLO11n (Ultralytics):** Licencia **AGPL-3.0**.
