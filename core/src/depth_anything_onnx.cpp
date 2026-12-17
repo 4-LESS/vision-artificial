@@ -51,6 +51,11 @@ public:
 #endif
             }
             session_ = std::make_unique<Ort::Session>(getSharedOrtEnv(), cfg_.model_path.c_str(), opts);
+            auto in_shape = session_->GetInputTypeInfo(0).GetTensorTypeAndShapeInfo().GetShape();
+            if (in_shape.size() >= 4) {
+                if (in_shape[2] > 0) cfg_.input_height = static_cast<int>(in_shape[2]);
+                if (in_shape[3] > 0) cfg_.input_width = static_cast<int>(in_shape[3]);
+            }
             Ort::AllocatorWithDefaultOptions allocator;
             input_name_ = session_->GetInputNameAllocated(0, allocator).get();
             output_name_ = session_->GetOutputNameAllocated(0, allocator).get();

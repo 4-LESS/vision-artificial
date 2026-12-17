@@ -3,6 +3,8 @@
 #include "vision_pipeline.hpp"
 
 #include <chrono>
+#include <exception>
+#include <iostream>
 
 namespace robot_vision {
 
@@ -98,10 +100,20 @@ void AsyncDepthWorker::workerLoop() {
         std::vector<PersonDetection> dets;
         bool has_dets = false;
         float srv_ms = 0.0f;
-        cv::Mat depth = estimator_
-            ? estimator_->estimateWithDetections(frame, dets, has_dets, srv_ms)
-            : cv::Mat{};
-        const bool fb = estimator_ ? estimator_->isFallbackActive() : false;
+        cv::Mat depth;
+        bool fb = false;
+        try {
+            if (estimator_) {
+                depth = estimator_->estimateWithDetections(frame, dets, has_dets, srv_ms);
+                fb = estimator_->isFallbackActive();
+            }
+        } catch (const std::exception& e) {
+            std::cerr << "[AsyncDepthWorker] Inference error: " << e.what() << std::endl;
+            depth.release();
+        } catch (...) {
+            std::cerr << "[AsyncDepthWorker] Unknown inference error" << std::endl;
+            depth.release();
+        }
         const auto t1 = std::chrono::steady_clock::now();
         const float ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
 

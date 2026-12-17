@@ -54,8 +54,12 @@ bool RemoteDepthEstimator::init(const DepthModelConfig& cfg) {
     cfg_ = cfg;
     closeSocket();
     if (!cfg_.fallback_local_model_path.empty()) {
-        DepthModelConfig fb = cfg_;
+        DepthModelConfig fb;
+        fb.id = cfg_.fallback_local_model_id.empty() ? "local_fallback" : cfg_.fallback_local_model_id;
         fb.model_path = cfg_.fallback_local_model_path;
+        fb.norm_type = cfg_.norm_type;
+        fb.num_threads = cfg_.num_threads;
+        fb.ort_fallback_threads = cfg_.ort_fallback_threads;
         fb.execution_provider = "cpu";
         auto local = createDepthAnythingOnnx();
         if (local && local->init(fb)) {
