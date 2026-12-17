@@ -33,3 +33,8 @@ El núcleo (`core/`) es una librería C++17 pura sin conocimiento del sistema op
    - `VisionPipeline` sincroniza por `frame_id` (`|depth.frame_id - aruco.frame_id| <= 1`) antes de actualizar `scale_factor` en `ICalibrator::calibrateFromDepth()`, evitando deriva de escala por desfase temporal (*staleness*) durante giros.
    - Las distancias de personas ($Z_{\text{persona}} = \frac{1}{s \cdot d_{\text{torso}}}$) se muestrean directamente sobre la resolución nativa del último mapa de profundidad disponible.
 4. **Salida:** `FrameTelemetry` retorna al puente JNI y se renderiza en `OverlayView` y `HudController`.
+
+## Offloading GPU por TCP (`RVDP v1`, v0.1.3)
+- `RemoteDepthEstimator` (`core/`, sockets POSIX con `TCP_NODELAY`) envía el frame reescalado en JPEG (`RVQ1`: header 20 B + payload) hacia `platforms/windows/` (`PySide6` + `onnxruntime-gpu` CUDA).
+- El servidor responde `RVR1` (header 32 B + mapa `uint16[out_w * out_h]` normalizado con `min_val`/`max_val`), reconstruido en `core/` a `CV_32FC1`.
+- Ante desconexión o timeout (`200–250 ms`), `RemoteDepthEstimator` activa automáticamente el **fallback local CPU** (`dav2_168x224_fp32`) y reintenta reconectar cada 3 s sin bloquear el lazo principal.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.3] - 2026-12-16
+### Alcance Incluido
+- Protocolo TCP binario ligero (`RVDP v1`) con `TCP_NODELAY`, `frame_id`, compresión JPEG en subida y empaquetado `uint16` + `(min, max)` en bajada.
+- Implementación de `RemoteDepthEstimator` (`IDepthEstimator`) en `core/` usando sockets POSIX con *fallback* automático a inferencia local CPU ante desconexión o timeout.
+- Aplicación de escritorio y servidor GPU en `platforms/windows/` (`PySide6` + `onnxruntime-gpu` CUDA) con visualizador en vivo del mapa de profundidad y métricas de latencia/FPS.
+- Perfiles `dav2_remote_usb` (`adb reverse`) y `dav2_remote_wifi` en `config/models_manifest.json` con indicador de estado `REMOTE GPU` / `LOCAL FALLBACK` en el HUD de Android.
+
 ## [0.1.2] - 2026-12-16
 ### Correcciones y Optimización
 - Habilitación de compilación nativa `-O3` en CMake para builds `assembleDebug`.
