@@ -1,4 +1,5 @@
 #include "interfaces/i_depth_estimator.hpp"
+#include "ort_env_singleton.hpp"
 
 #include <onnxruntime_cxx_api.h>
 #if __has_include(<nnapi_provider_factory.h>)
@@ -14,7 +15,7 @@ namespace robot_vision {
 
 class DepthAnythingOnnx final : public IDepthEstimator {
 public:
-    DepthAnythingOnnx() : env_(ORT_LOGGING_LEVEL_WARNING, "DepthEstimator") {}
+    DepthAnythingOnnx() = default;
 
     bool init(const std::string& model_path, const PipelineConfig& cfg) override {
         DepthModelConfig dcfg;
@@ -24,23 +25,37 @@ public:
         dcfg.input_height = cfg.depth_input_height;
         dcfg.norm_type = "imagenet";
         dcfg.num_threads = 4;
-        dcfg.execution_provider = "cpu";
+        dcfg.ort_fallback_threads = 1;
+        dcfg.execution_provider = "xnnpack";
         return init(dcfg);
     }
 
     bool init(const DepthModelConfig& cfg) override {
         cfg_ = cfg;
         Ort::SessionOptions opts;
-        opts.SetIntraOpNumThreads(std::max(1, cfg_.num_threads));
         opts.SetInterOpNumThreads(1);
         opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+        opts.AddConfigEntry("session.use_device_allocator_for_initializers", "1");
+        opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
+
+        if (cfg_.execution_provider == "xnnpack") {
+            opts.SetIntraOpNumThreads(std::max(1, cfg_.ort_fallback_threads));
+            try {
+                opts.AppendExecutionProvider(
+                    "XNNPACK", {{"intra_op_num_threads", std::to_string(std::max(1, cfg_.num_threads))}});
+            } catch (...) {
+                opts.SetIntraOpNumThreads(std::max(1, cfg_.num_threads));
+            }
+        } else {
+            opts.SetIntraOpNumThreads(std::max(1, cfg_.num_threads));
 #if __has_include(<nnapi_provider_factory.h>)
-        if (cfg_.execution_provider == "nnapi") {
-            OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
-        }
+            if (cfg_.execution_provider == "nnapi") {
+                OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
+            }
 #endif
+        }
         try {
-            session_ = std::make_unique<Ort::Session>(env_, cfg_.model_path.c_str(), opts);
+            session_ = std::make_unique<Ort::Session>(getSharedOrtEnv(), cfg_.model_path.c_str(), opts);
             Ort::AllocatorWithDefaultOptions allocator;
             input_name_ = session_->GetInputNameAllocated(0, allocator).get();
             output_name_ = session_->GetOutputNameAllocated(0, allocator).get();
@@ -105,7 +120,6 @@ public:
     }
 
 private:
-    Ort::Env env_;
     std::unique_ptr<Ort::Session> session_;
     DepthModelConfig cfg_;
     std::string input_name_;

@@ -1,4 +1,5 @@
 #include "interfaces/i_detector.hpp"
+#include "ort_env_singleton.hpp"
 
 #include <onnxruntime_cxx_api.h>
 #if __has_include(<nnapi_provider_factory.h>)
@@ -16,19 +17,21 @@ namespace robot_vision {
 
 class YoloOnnxDetector final : public IDetector {
 public:
-    YoloOnnxDetector() : env_(ORT_LOGGING_LEVEL_WARNING, "YoloDetector") {}
+    YoloOnnxDetector() = default;
 
     bool init(const std::string& model_path, const PipelineConfig& cfg) override {
         cfg_ = cfg;
         Ort::SessionOptions opts;
-        opts.SetIntraOpNumThreads(4);
+        opts.SetIntraOpNumThreads(2);
         opts.SetInterOpNumThreads(1);
         opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+        opts.AddConfigEntry("session.use_device_allocator_for_initializers", "1");
+        opts.AddConfigEntry("session.intra_op.allow_spinning", "0");
 #if __has_include(<nnapi_provider_factory.h>)
         OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
 #endif
         try {
-            session_ = std::make_unique<Ort::Session>(env_, model_path.c_str(), opts);
+            session_ = std::make_unique<Ort::Session>(getSharedOrtEnv(), model_path.c_str(), opts);
             Ort::AllocatorWithDefaultOptions allocator;
             input_name_ = session_->GetInputNameAllocated(0, allocator).get();
             output_name_ = session_->GetOutputNameAllocated(0, allocator).get();
@@ -112,7 +115,6 @@ public:
     }
 
 private:
-    Ort::Env env_;
     std::unique_ptr<Ort::Session> session_;
     PipelineConfig cfg_;
     std::string input_name_;

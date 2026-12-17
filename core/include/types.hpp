@@ -35,7 +35,8 @@ struct DepthModelConfig {
     int input_height = 256;
     std::string norm_type = "imagenet"; // "imagenet" | "zero_one"
     int num_threads = 4;
-    std::string execution_provider = "cpu"; // "cpu" | "nnapi"
+    int ort_fallback_threads = 1;
+    std::string execution_provider = "xnnpack"; // "xnnpack" | "cpu" | "nnapi"
 };
 
 struct FrameTelemetry {
