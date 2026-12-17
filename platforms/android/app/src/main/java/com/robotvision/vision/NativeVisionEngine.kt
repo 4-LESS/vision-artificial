@@ -10,6 +10,9 @@ class NativeVisionEngine {
         }
     }
 
+    @Volatile
+    private var activeModelId: String = "default"
+
     fun initFromAssets(context: Context): Boolean {
         val yolo = copyAsset(context, "models/yolo_person.onnx")
         val depth = copyAsset(context, "models/depth_anything_v2_vits_fp16.onnx")
@@ -23,7 +26,7 @@ class NativeVisionEngine {
         wantDepthVis: Boolean, tapUNorm: Float, tapVNorm: Float
     ): VisionResult? {
         val raw = nativeProcessFrame(nv21, width, height, timestampMs, wantDepthVis, tapUNorm, tapVNorm) ?: return null
-        if (raw.size < 6) return null
+        if (raw.size < 7) return null
 
         val state = CalibrationState.fromCode(raw[0].toInt())
         val scale = raw[1]
@@ -31,8 +34,9 @@ class NativeVisionEngine {
         val numPersons = raw[3].toInt()
         val numArucos = raw[4].toInt()
         val tapZ = raw[5]
+        val depthMs = raw[6]
 
-        var idx = 6
+        var idx = 7
         val persons = ArrayList<PersonBox>(numPersons)
         for (i in 0 until numPersons) {
             persons.add(PersonBox(raw[idx], raw[idx + 1], raw[idx + 2], raw[idx + 3], raw[idx + 4], raw[idx + 5]))
@@ -46,7 +50,15 @@ class NativeVisionEngine {
             arucos.add(ArucoMarker(id, corners, zReal))
             idx += 10
         }
-        return VisionResult(state, scale, inferMs, tapZ, persons, arucos)
+        return VisionResult(state, scale, inferMs, depthMs, activeModelId, tapZ, persons, arucos)
+    }
+
+    fun reloadDepthModel(profile: DepthModelProfile): Boolean {
+        val ok = nativeReloadDepthModel(
+            profile.id, profile.absolutePath, profile.inputSize, profile.norm, profile.threads, profile.ep
+        )
+        if (ok) activeModelId = profile.id
+        return ok
     }
 
     fun copyDepthRgba(outRgba: ByteArray): Boolean = nativeCopyDepthRgba(outRgba)
@@ -68,4 +80,7 @@ class NativeVisionEngine {
         wantDepthVis: Boolean, tapUNorm: Float, tapVNorm: Float
     ): FloatArray?
     private external fun nativeCopyDepthRgba(outRgba: ByteArray): Boolean
+    private external fun nativeReloadDepthModel(
+        id: String, modelPath: String, inputSize: Int, normType: String, numThreads: Int, ep: String
+    ): Boolean
 }

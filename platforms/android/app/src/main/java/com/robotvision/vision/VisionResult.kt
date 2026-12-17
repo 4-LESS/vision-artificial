@@ -30,6 +30,8 @@ data class VisionResult(
     val state: CalibrationState,
     val scaleFactor: Float,
     val inferenceMs: Float,
+    val depthInferenceMs: Float,
+    val activeDepthModelId: String,
     val tapZMeters: Float,
     val persons: List<PersonBox>,
     val arucos: List<ArucoMarker>

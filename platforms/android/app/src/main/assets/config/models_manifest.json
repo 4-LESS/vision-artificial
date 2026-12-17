@@ -1,0 +1,20 @@
+{
+  "models": [
+    {
+      "id": "dav2_224_fp32",
+      "file": "depth_v2_224_fp32.onnx",
+      "input_size": 224,
+      "norm": "imagenet",
+      "threads": 4,
+      "ep": "cpu"
+    },
+    {
+      "id": "dav2_224_int8",
+      "file": "depth_v2_224_int8.onnx",
+      "input_size": 224,
+      "norm": "imagenet",
+      "threads": 4,
+      "ep": "cpu"
+    }
+  ]
+}
