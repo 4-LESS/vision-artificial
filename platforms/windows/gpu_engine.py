@@ -1,5 +1,6 @@
 """Motor de inferencia de profundidad en GPU (CUDA) con fallback a CPU."""
 
+import gc
 from pathlib import Path
 import time
 import cv2
@@ -26,7 +27,13 @@ class GpuDepthEngine:
         self._mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
         self._std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
 
+    def release(self) -> None:
+        self.session = None
+        gc.collect()
+
     def infer(self, bgr_frame: np.ndarray) -> tuple[np.ndarray, float]:
+        if self.session is None:
+            return np.zeros((self.in_h, self.in_w), dtype=np.float32), 0.0
         t0 = time.perf_counter()
         resized = cv2.resize(bgr_frame, (self.in_w, self.in_h))
         rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB).astype(np.float32) / 255.0
