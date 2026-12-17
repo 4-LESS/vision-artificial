@@ -3,7 +3,9 @@ package com.robotvision
 import android.Manifest
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.os.Bundle
+import android.view.Gravity
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
@@ -39,7 +41,9 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        previewView = PreviewView(this)
+        previewView = PreviewView(this).apply {
+            scaleType = PreviewView.ScaleType.FIT_CENTER
+        }
         overlayView = OverlayView(this)
         modelRegistry = ModelRegistry(this)
         hudController = HudController(
@@ -48,9 +52,27 @@ class MainActivity : AppCompatActivity() {
             onRefreshModels = { refreshModelsList() }
         )
 
+        val viewport43 = FrameLayout(this).apply {
+            addView(previewView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            addView(overlayView, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        }
         val root = FrameLayout(this).apply {
-            addView(previewView)
-            addView(overlayView)
+            setBackgroundColor(Color.BLACK)
+            addView(viewport43, FrameLayout.LayoutParams(0, 0, Gravity.CENTER))
+        }
+        root.addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
+            val w = r - l
+            val h = b - t
+            if (w > 0 && h > 0) {
+                val targetW = minOf(w, (h * 4) / 3)
+                val targetH = (targetW * 3) / 4
+                val lp = viewport43.layoutParams as FrameLayout.LayoutParams
+                if (lp.width != targetW || lp.height != targetH) {
+                    lp.width = targetW
+                    lp.height = targetH
+                    viewport43.layoutParams = lp
+                }
+            }
         }
         hudController.attachTo(root)
         setContentView(root)

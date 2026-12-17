@@ -45,7 +45,7 @@ class NativeVisionEngine {
             yPlane.rowStride, uPlane.rowStride, uPlane.pixelStride,
             timestampMs, wantDepthVis, tapUNorm, tapVNorm
         ) ?: return null
-        if (raw.size < 10) return null
+        if (raw.size < 14) return null
 
         val state = CalibrationState.fromCode(raw[0].toInt())
         val scale = raw[1]
@@ -57,8 +57,12 @@ class NativeVisionEngine {
         val depthAgeMs = raw[7]
         val usingRemote = raw[8] > 0.5f
         val fbActive = raw[9] > 0.5f
+        val localFps = raw[10]
+        val aiFps = raw[11]
+        val rttMs = raw[12]
+        val srvMs = raw[13]
 
-        var idx = 10
+        var idx = 14
         val persons = ArrayList<PersonBox>(numPersons)
         for (i in 0 until numPersons) {
             persons.add(PersonBox(raw[idx], raw[idx + 1], raw[idx + 2], raw[idx + 3], raw[idx + 4], raw[idx + 5]))
@@ -73,7 +77,8 @@ class NativeVisionEngine {
             idx += 10
         }
         return VisionResult(
-            state, scale, inferMs, depthMs, depthAgeMs, activeModelId, usingRemote, fbActive, tapZ, persons, arucos
+            state, scale, inferMs, depthMs, depthAgeMs, localFps, aiFps, rttMs, srvMs,
+            activeModelId, usingRemote, fbActive, tapZ, persons, arucos
         )
     }
 
@@ -81,7 +86,8 @@ class NativeVisionEngine {
         val ok = nativeReloadDepthModel(
             profile.id, profile.absolutePath, profile.inputWidth, profile.inputHeight,
             profile.norm, profile.threads, profile.ortFallbackThreads, profile.ep,
-            profile.remoteHost, profile.remotePort, profile.remoteTimeoutMs, profile.fallbackLocalPath
+            profile.remoteHost, profile.remotePort, profile.remoteTimeoutMs,
+            profile.remoteDetection, profile.fallbackLocalPath
         )
         if (ok) activeModelId = profile.id
         return ok
@@ -110,6 +116,7 @@ class NativeVisionEngine {
     private external fun nativeReloadDepthModel(
         id: String, modelPath: String, inputWidth: Int, inputHeight: Int,
         normType: String, numThreads: Int, fallbackThreads: Int, ep: String,
-        remoteHost: String, remotePort: Int, remoteTimeoutMs: Int, fallbackLocalPath: String
+        remoteHost: String, remotePort: Int, remoteTimeoutMs: Int,
+        remoteDetection: Boolean, fallbackLocalPath: String
     ): Boolean
 }

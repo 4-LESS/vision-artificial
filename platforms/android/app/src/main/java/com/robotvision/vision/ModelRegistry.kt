@@ -18,6 +18,7 @@ data class DepthModelProfile(
     val remoteHost: String = "127.0.0.1",
     val remotePort: Int = 5005,
     val remoteTimeoutMs: Int = 200,
+    val remoteDetection: Boolean = false,
     val fallbackLocalPath: String = ""
 )
 
@@ -72,6 +73,7 @@ class ModelRegistry(private val context: Context) {
                         remoteHost = obj.optString("host", "127.0.0.1"),
                         remotePort = obj.optInt("port", 5005),
                         remoteTimeoutMs = obj.optInt("timeout_ms", 200),
+                        remoteDetection = obj.optBoolean("remote_detection", false),
                         fallbackLocalPath = fbPath
                     )
                 )

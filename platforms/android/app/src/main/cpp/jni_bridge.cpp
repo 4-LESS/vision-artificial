@@ -112,7 +112,7 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
         }
     }
 
-    // Pack: [state, scale, infer_ms, num_p, num_a, tap_z, depth_ms, depth_age_ms, using_remote, fb_active, ...]
+    // Pack: [state, scale, infer_ms, num_p, num_a, tap_z, depth_ms, depth_age_ms, using_remote, fb_active, local_fps, ai_fps, rtt_ms, srv_ms, ...]
     std::vector<float> packed;
     packed.push_back(static_cast<float>(telemetry.calibration_state));
     packed.push_back(telemetry.scale_factor);
@@ -124,6 +124,10 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
     packed.push_back(telemetry.depth_age_ms);
     packed.push_back(telemetry.using_remote_depth ? 1.0f : 0.0f);
     packed.push_back(telemetry.remote_fallback_active ? 1.0f : 0.0f);
+    packed.push_back(telemetry.local_loop_fps);
+    packed.push_back(telemetry.ai_effective_fps);
+    packed.push_back(telemetry.rtt_ms);
+    packed.push_back(telemetry.server_infer_ms);
 
     for (const auto& p : telemetry.persons) {
         packed.push_back(p.u_norm);
@@ -159,7 +163,8 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeReloadDepthModel(
     JNIEnv* env, jobject,
     jstring id, jstring modelPath, jint inputWidth, jint inputHeight,
     jstring normType, jint numThreads, jint fallbackThreads, jstring ep,
-    jstring remoteHost, jint remotePort, jint remoteTimeoutMs, jstring fallbackLocalPath) {
+    jstring remoteHost, jint remotePort, jint remoteTimeoutMs,
+    jboolean remoteDetection, jstring fallbackLocalPath) {
     if (!g_pipeline) return JNI_FALSE;
     const char* id_c = env->GetStringUTFChars(id, nullptr);
     const char* path_c = env->GetStringUTFChars(modelPath, nullptr);
@@ -180,6 +185,7 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeReloadDepthModel(
     cfg.remote_host = host_c;
     cfg.remote_port = remotePort;
     cfg.remote_timeout_ms = remoteTimeoutMs;
+    cfg.remote_detection = (remoteDetection == JNI_TRUE);
     cfg.fallback_local_model_path = fb_c;
 
     const bool ok = g_pipeline->reloadDepthModel(cfg);
