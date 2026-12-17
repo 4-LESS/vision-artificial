@@ -1,6 +1,24 @@
 {
   "models": [
     {
+      "id": "dav2_remote_usb",
+      "ep": "remote",
+      "host": "127.0.0.1",
+      "port": 5005,
+      "input_size": [224, 168],
+      "timeout_ms": 200,
+      "fallback_model": "dav2_168x224_fp32"
+    },
+    {
+      "id": "dav2_remote_wifi",
+      "ep": "remote",
+      "host": "192.168.1.100",
+      "port": 5005,
+      "input_size": [224, 168],
+      "timeout_ms": 250,
+      "fallback_model": "dav2_168x224_fp32"
+    },
+    {
       "id": "dav2_168x224_fp32",
       "file": "depth_v2_168x224_fp32.onnx",
       "input_size": [224, 168],

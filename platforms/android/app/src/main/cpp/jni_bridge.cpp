@@ -112,7 +112,7 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
         }
     }
 
-    // Pack flat float array: [state, scale, infer_ms, num_persons, num_arucos, tap_z, depth_ms, depth_age_ms, ...persons(6), ...arucos(10)]
+    // Pack: [state, scale, infer_ms, num_p, num_a, tap_z, depth_ms, depth_age_ms, using_remote, fb_active, ...]
     std::vector<float> packed;
     packed.push_back(static_cast<float>(telemetry.calibration_state));
     packed.push_back(telemetry.scale_factor);
@@ -122,6 +122,8 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
     packed.push_back(telemetry.tap_z_meters);
     packed.push_back(telemetry.depth_inference_ms);
     packed.push_back(telemetry.depth_age_ms);
+    packed.push_back(telemetry.using_remote_depth ? 1.0f : 0.0f);
+    packed.push_back(telemetry.remote_fallback_active ? 1.0f : 0.0f);
 
     for (const auto& p : telemetry.persons) {
         packed.push_back(p.u_norm);
@@ -156,12 +158,15 @@ JNIEXPORT jboolean JNICALL
 Java_com_robotvision_vision_NativeVisionEngine_nativeReloadDepthModel(
     JNIEnv* env, jobject,
     jstring id, jstring modelPath, jint inputWidth, jint inputHeight,
-    jstring normType, jint numThreads, jint fallbackThreads, jstring ep) {
+    jstring normType, jint numThreads, jint fallbackThreads, jstring ep,
+    jstring remoteHost, jint remotePort, jint remoteTimeoutMs, jstring fallbackLocalPath) {
     if (!g_pipeline) return JNI_FALSE;
     const char* id_c = env->GetStringUTFChars(id, nullptr);
     const char* path_c = env->GetStringUTFChars(modelPath, nullptr);
     const char* norm_c = env->GetStringUTFChars(normType, nullptr);
     const char* ep_c = env->GetStringUTFChars(ep, nullptr);
+    const char* host_c = env->GetStringUTFChars(remoteHost, nullptr);
+    const char* fb_c = env->GetStringUTFChars(fallbackLocalPath, nullptr);
 
     robot_vision::DepthModelConfig cfg;
     cfg.id = id_c;
@@ -172,18 +177,23 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeReloadDepthModel(
     cfg.num_threads = numThreads;
     cfg.ort_fallback_threads = fallbackThreads;
     cfg.execution_provider = ep_c;
+    cfg.remote_host = host_c;
+    cfg.remote_port = remotePort;
+    cfg.remote_timeout_ms = remoteTimeoutMs;
+    cfg.fallback_local_model_path = fb_c;
 
     const bool ok = g_pipeline->reloadDepthModel(cfg);
     if (ok) {
         g_active_model_id = cfg.id;
-        LOGI("Hot-swapped depth model to: %s (%dx%d, threads=%d, fb=%d, ep=%s)",
-             cfg.id.c_str(), inputWidth, inputHeight, numThreads, fallbackThreads, ep_c);
+        LOGI("Hot-swapped depth model to: %s (%dx%d, ep=%s)", cfg.id.c_str(), inputWidth, inputHeight, ep_c);
     }
 
     env->ReleaseStringUTFChars(id, id_c);
     env->ReleaseStringUTFChars(modelPath, path_c);
     env->ReleaseStringUTFChars(normType, norm_c);
     env->ReleaseStringUTFChars(ep, ep_c);
+    env->ReleaseStringUTFChars(remoteHost, host_c);
+    env->ReleaseStringUTFChars(fallbackLocalPath, fb_c);
     return ok ? JNI_TRUE : JNI_FALSE;
 }
 

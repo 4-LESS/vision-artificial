@@ -33,6 +33,8 @@ data class VisionResult(
     val depthInferenceMs: Float,
     val depthAgeMs: Float,
     val activeDepthModelId: String,
+    val usingRemoteDepth: Boolean,
+    val remoteFallbackActive: Boolean,
     val tapZMeters: Float,
     val persons: List<PersonBox>,
     val arucos: List<ArucoMarker>

@@ -14,7 +14,11 @@ data class DepthModelProfile(
     val norm: String,
     val threads: Int,
     val ortFallbackThreads: Int,
-    val ep: String
+    val ep: String,
+    val remoteHost: String = "127.0.0.1",
+    val remotePort: Int = 5005,
+    val remoteTimeoutMs: Int = 200,
+    val fallbackLocalPath: String = ""
 )
 
 class ModelRegistry(private val context: Context) {
@@ -31,31 +35,44 @@ class ModelRegistry(private val context: Context) {
     fun loadManifest(): List<DepthModelProfile> {
         val dir = getExternalModelsDir()
         val manifestFile = File(dir, "models_manifest.json")
-        if (!manifestFile.exists()) {
-            seedDefaults(dir, manifestFile)
-        }
+        if (!manifestFile.exists()) seedDefaults(dir, manifestFile)
         if (!manifestFile.exists()) return emptyList()
 
         val root = JSONObject(manifestFile.readText())
         val arr = root.optJSONArray("models") ?: return emptyList()
+        val idToFile = HashMap<String, String>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.getJSONObject(i)
+            val f = obj.optString("file", "")
+            if (f.isNotEmpty()) idToFile[obj.getString("id")] = f
+        }
+
         val list = ArrayList<DepthModelProfile>()
         for (i in 0 until arr.length()) {
             val obj = arr.getJSONObject(i)
-            val fileName = obj.getString("file")
-            val modelFile = File(dir, fileName)
-            if (modelFile.exists()) {
+            val ep = obj.optString("ep", "xnnpack")
+            val fileName = obj.optString("file", "")
+            val modelFile = if (fileName.isNotEmpty()) File(dir, fileName) else null
+            if (ep == "remote" || (modelFile != null && modelFile.exists())) {
                 val (w, h) = parseInputSize(obj.opt("input_size"))
+                val fbId = obj.optString("fallback_model", "")
+                val fbFile = idToFile[fbId]?.let { File(dir, it) }
+                val fbPath = if (fbFile != null && fbFile.exists()) fbFile.absolutePath else ""
                 list.add(
                     DepthModelProfile(
                         id = obj.getString("id"),
                         file = fileName,
-                        absolutePath = modelFile.absolutePath,
+                        absolutePath = modelFile?.absolutePath ?: "",
                         inputWidth = w,
                         inputHeight = h,
                         norm = obj.optString("norm", "imagenet"),
                         threads = obj.optInt("threads", 4),
                         ortFallbackThreads = obj.optInt("ort_fallback_threads", 1),
-                        ep = obj.optString("ep", "xnnpack")
+                        ep = ep,
+                        remoteHost = obj.optString("host", "127.0.0.1"),
+                        remotePort = obj.optInt("port", 5005),
+                        remoteTimeoutMs = obj.optInt("timeout_ms", 200),
+                        fallbackLocalPath = fbPath
                     )
                 )
             }
@@ -75,15 +92,6 @@ class ModelRegistry(private val context: Context) {
         runCatching {
             context.assets.open("config/models_manifest.json").use { inp ->
                 manifestFile.outputStream().use { out -> inp.copyTo(out) }
-            }
-        }
-        runCatching {
-            val defaultAsset = "models/depth_anything_v2_vits_fp16.onnx"
-            val dst = File(dir, "depth_anything_v2_vits_fp16.onnx")
-            if (!dst.exists()) {
-                context.assets.open(defaultAsset).use { inp ->
-                    dst.outputStream().use { out -> inp.copyTo(out) }
-                }
             }
         }
     }

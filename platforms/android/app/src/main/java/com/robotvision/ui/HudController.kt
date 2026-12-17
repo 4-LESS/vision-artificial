@@ -117,10 +117,21 @@ class HudController(
     fun updateMetrics(result: VisionResult) {
         val fps = if (result.inferenceMs > 0f) 1000f / result.inferenceMs else 0f
         metricsText.post {
-            metricsText.setTextColor(if (result.depthAgeMs > 150f) Color.YELLOW else Color.WHITE)
+            val badge = when {
+                result.usingRemoteDepth && result.remoteFallbackActive -> " | LOCAL FALLBACK"
+                result.usingRemoteDepth -> " | REMOTE GPU"
+                else -> ""
+            }
+            val color = when {
+                result.usingRemoteDepth && result.remoteFallbackActive -> 0xFFFFB300.toInt()
+                result.usingRemoteDepth -> Color.CYAN
+                result.depthAgeMs > 150f -> Color.YELLOW
+                else -> Color.WHITE
+            }
+            metricsText.setTextColor(color)
             metricsText.text = String.format(
-                "[%s] | Main: %.1f FPS | Depth: %.0f ms (age: %.0f ms)",
-                result.activeDepthModelId, fps, result.depthInferenceMs, result.depthAgeMs
+                "[%s]%s | Main: %.1f FPS | Depth: %.0f ms (age: %.0f ms)",
+                result.activeDepthModelId, badge, fps, result.depthInferenceMs, result.depthAgeMs
             )
         }
     }
