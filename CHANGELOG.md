@@ -2,14 +2,17 @@
 
 ## [0.1.2] - 2026-12-16
 ### Correcciones y Optimización
-- Compilación nativa con `-O3` habilitada en CMake incluso para builds `assembleDebug`.
-- Eliminación del bucle `YUV -> NV21` en Kotlin mediante paso directo de planos YUV (`ByteBuffer` + strides) a `jni_bridge.cpp`, reutilizando el plano Y en `ArucoCalibrator` y reduciendo el cálculo de luminancia a `160x120`.
-- Muestreo de profundidad en resolución nativa del modelo (sin doble reescalado `224x224 -> 640x480 -> 256x256`) y generación condicional de `COLORMAP_INFERNO` solo cuando el preview está activo.
+- Habilitación de compilación nativa `-O3` en CMake para builds `assembleDebug`.
+- Registro explícito de XNNPACK EP con `allow_spinning=0`, `Ort::Env` único compartido, inicializadores fuera de arena y partición de hilos `2` (YOLO) + `4` (Depth) para los núcleos de rendimiento ARM64.
 - Preasignación de tensores y nombres de entrada/salida en `init()` para `YoloOnnxDetector` y `DepthAnythingOnnx`.
+- Eliminación del bucle `YUV -> NV21` en Kotlin mediante paso directo de planos YUV (`ByteBuffer` + strides) a `jni_bridge.cpp`, reutilizando el plano Y en `ArucoCalibrator` con cálculo de luminancia en `160x120`.
+- Muestreo de profundidad en resolución nativa del modelo (sin doble reescalado `224x224 -> 640x480 -> 256x256`) y generación condicional de `COLORMAP_INFERNO` solo cuando el preview está activo.
+- Fallback automático a `filesDir` en `ModelRegistry.kt` ante fallos de `getExternalFilesDir` en Android 16.
 
 ### Alcance Incluido
-- Desacoplamiento de `IDepthEstimator` en un hilo asíncrono dedicado (`AsyncDepthWorker` en `core/`) con política *keep-only-latest*, *double-buffering* y soporte thread-safe para *hot-swap*.
-- Sincronización por `frame_id` entre el mapa de profundidad asíncrono y las detecciones ArUco para evitar deriva de escala por desfase temporal (*staleness*) durante giros.
+- Soporte de exportación 4:3 (`168x224`, múltiplo exacto de 14) en `scripts/export_depth.py` y perfiles XNNPACK FP32/INT8 en `config/models_manifest.json`.
+- Desacoplamiento de `IDepthEstimator` en un hilo asíncrono dedicado (`AsyncDepthWorker` en `core/`) con política *keep-only-latest*, *double-buffering*, *hot-swap* `drain-then-load` y control de antigüedad (`depth_age_ms`).
+- Sincronización por `frame_id` entre el mapa de profundidad asíncrono y las detecciones ArUco para evitar deriva de escala por desfase temporal (*staleness*).
 
 ## [0.1.1] - 2026-12-16
 ### Correcciones y Optimización

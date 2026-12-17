@@ -29,7 +29,7 @@ El núcleo (`core/`) es una librería C++17 pura sin conocimiento del sistema op
    - `ArucoCalibrator::detectOnly` detecta marcadores `DICT_4X4_50` sobre el plano `Y` (gris) y calcula $Z_{\text{real}} = t_z$ con `SOLVEPNP_IPPE_SQUARE`.
    - `VisionPipeline` envía el frame de forma no bloqueante a `AsyncDepthWorker` (*keep-only-latest*).
 3. **Hilo Asíncrono de Profundidad (`AsyncDepthWorker`):**
-   - `DepthAnythingOnnx` infiere disparidad $d(u,v)$ en su resolución nativa (`224×224`).
+   - `DepthAnythingOnnx` infiere disparidad $d(u,v)$ en su resolución nativa (`168×224` 4:3 o `224×224`) sobre **XNNPACK EP** (`4` hilos, `allow_spinning=0`, `Ort::Env` compartido, partición `2+4` con YOLO).
    - `VisionPipeline` sincroniza por `frame_id` (`|depth.frame_id - aruco.frame_id| <= 1`) antes de actualizar `scale_factor` en `ICalibrator::calibrateFromDepth()`, evitando deriva de escala por desfase temporal (*staleness*) durante giros.
    - Las distancias de personas ($Z_{\text{persona}} = \frac{1}{s \cdot d_{\text{torso}}}$) se muestrean directamente sobre la resolución nativa del último mapa de profundidad disponible.
 4. **Salida:** `FrameTelemetry` retorna al puente JNI y se renderiza en `OverlayView` y `HudController`.

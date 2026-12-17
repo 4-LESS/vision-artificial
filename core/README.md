@@ -8,9 +8,10 @@ Librería C++17 agnóstica al hardware (0% dependencias de Android).
 - ONNX Runtime C++ API
 
 ## Características v0.1.2
-- Hilo asíncrono dedicado (`AsyncDepthWorker`) con política *keep-only-latest* y *double-buffering* para desacoplar `IDepthEstimator` del lazo principal (`YOLO11n` + `ArUco`).
+- `Ort::Env` único compartido (`ort_env_singleton.hpp`), `allow_spinning=0`, inicializadores fuera de arena y registro explícito de **XNNPACK EP** (`2` hilos YOLO + `4` hilos Depth).
+- Hilo asíncrono dedicado (`AsyncDepthWorker`) con política *keep-only-latest*, *double-buffering* y *hot-swap* `drain-then-load`.
 - Sincronización por `frame_id` entre el mapa de profundidad asíncrono y las detecciones ArUco antes de recalibrar el factor de escala `s`.
-- Muestreo de profundidad y generación condicional de `COLORMAP_INFERNO` en resolución nativa sin doble reescalado.
+- Muestreo de profundidad y generación condicional de `COLORMAP_INFERNO` en resolución nativa (`168×224` 4:3 o cuadrado) sin doble reescalado.
 
 ## Características v0.1.1
 - Lectura dinámica de forma de salida ONNX (`GetShape()`) en `DepthAnythingOnnx` para soportar múltiplos de 14 (`196`, `224`, `252`).
