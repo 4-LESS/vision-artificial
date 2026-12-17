@@ -22,12 +22,14 @@ El núcleo (`core/`) es una librería C++17 pura sin conocimiento del sistema op
 +-------------------------------------------------------------------+
 ```
 
-## Flujo de Datos por Frame
-1. **Captura:** `CameraController` recibe `ImageProxy` (`YUV_420_888`) con `STRATEGY_KEEP_ONLY_LATEST`.
-2. **Marshaling JNI:** `jni_bridge.cpp` convierte YUV a `cv::Mat` BGR y llama a `VisionPipeline::processFrame()`.
-3. **Inferencia y Calibración:**
+## Flujo de Datos por Frame (v0.1.2 Asíncrono)
+1. **Captura Cero-Copia:** `CameraController` entrega `ImageProxy` (`YUV_420_888`) con `STRATEGY_KEEP_ONLY_LATEST` pasando los `ByteBuffer` directos (`Y, U, V`) a `jni_bridge.cpp`.
+2. **Lazo Principal (Alta Frecuencia):**
    - `YoloOnnxDetector` detecta personas (`u_norm, v_norm, w_norm, h_norm, confidence`).
-   - `DepthAnythingOnnx` genera el mapa de disparidad relativa $d(u,v)$.
-   - `ArucoCalibrator` busca marcadores `DICT_4X4_50`, calcula $Z_{\text{real}} = t_z$ con `SOLVEPNP_IPPE_SQUARE`, muestrea la mediana de $d(u,v)$ en el polígono del ArUco y actualiza el factor de escala $s$ mediante EMA.
-   - `VisionPipeline` muestrea la mediana de $d(u,v)$ en el **40% central** de cada persona y calcula $Z_{\text{persona}} = \frac{1}{s \cdot d_{\text{persona}}}$.
+   - `ArucoCalibrator::detectOnly` detecta marcadores `DICT_4X4_50` sobre el plano `Y` (gris) y calcula $Z_{\text{real}} = t_z$ con `SOLVEPNP_IPPE_SQUARE`.
+   - `VisionPipeline` envía el frame de forma no bloqueante a `AsyncDepthWorker` (*keep-only-latest*).
+3. **Hilo Asíncrono de Profundidad (`AsyncDepthWorker`):**
+   - `DepthAnythingOnnx` infiere disparidad $d(u,v)$ en su resolución nativa (`224×224`).
+   - `VisionPipeline` sincroniza por `frame_id` (`|depth.frame_id - aruco.frame_id| <= 1`) antes de actualizar `scale_factor` en `ICalibrator::calibrateFromDepth()`, evitando deriva de escala por desfase temporal (*staleness*) durante giros.
+   - Las distancias de personas ($Z_{\text{persona}} = \frac{1}{s \cdot d_{\text{torso}}}$) se muestrean directamente sobre la resolución nativa del último mapa de profundidad disponible.
 4. **Salida:** `FrameTelemetry` retorna al puente JNI y se renderiza en `OverlayView` y `HudController`.

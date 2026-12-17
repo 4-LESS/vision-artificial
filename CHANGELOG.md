@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.2] - 2026-12-16
+### Correcciones y Optimización
+- Compilación nativa con `-O3` habilitada en CMake incluso para builds `assembleDebug`.
+- Eliminación del bucle `YUV -> NV21` en Kotlin mediante paso directo de planos YUV (`ByteBuffer` + strides) a `jni_bridge.cpp`, reutilizando el plano Y en `ArucoCalibrator` y reduciendo el cálculo de luminancia a `160x120`.
+- Muestreo de profundidad en resolución nativa del modelo (sin doble reescalado `224x224 -> 640x480 -> 256x256`) y generación condicional de `COLORMAP_INFERNO` solo cuando el preview está activo.
+- Preasignación de tensores y nombres de entrada/salida en `init()` para `YoloOnnxDetector` y `DepthAnythingOnnx`.
+
+### Alcance Incluido
+- Desacoplamiento de `IDepthEstimator` en un hilo asíncrono dedicado (`AsyncDepthWorker` en `core/`) con política *keep-only-latest*, *double-buffering* y soporte thread-safe para *hot-swap*.
+- Sincronización por `frame_id` entre el mapa de profundidad asíncrono y las detecciones ArUco para evitar deriva de escala por desfase temporal (*staleness*) durante giros.
+
 ## [0.1.1] - 2026-12-16
 ### Correcciones y Optimización
 - Lectura dinámica de dimensiones de salida ONNX mediante `GetShape()` en `core/` (corrige el desfase diagonal por truncamiento `256x256 -> 252x252` de DINOv2 `patch_size=14`).
