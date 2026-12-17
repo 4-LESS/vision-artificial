@@ -84,6 +84,15 @@ public:
         return detections;
     }
 
+    void reset() override {
+        state_ = CalibrationState::NEEDS_RECALIBRATION;
+        scale_factor_ = 0.0f;
+        last_calibrated_ms_ = 0;
+        has_prev_luma_ = false;
+        prev_luma_mean_ = 0.0;
+        prev_luma_std_ = 0.0;
+    }
+
     CalibrationState state() const override { return state_; }
     float scaleFactor() const override { return scale_factor_; }
 

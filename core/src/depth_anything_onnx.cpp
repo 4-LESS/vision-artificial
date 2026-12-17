@@ -5,6 +5,7 @@
 #include <nnapi_provider_factory.h>
 #endif
 #include <opencv2/imgproc.hpp>
+#include <algorithm>
 #include <array>
 #include <memory>
 #include <vector>
@@ -16,13 +17,32 @@ public:
     DepthAnythingOnnx() : env_(ORT_LOGGING_LEVEL_WARNING, "DepthEstimator") {}
 
     bool init(const std::string& model_path, const PipelineConfig& cfg) override {
+        DepthModelConfig dcfg;
+        dcfg.id = "default";
+        dcfg.model_path = model_path;
+        dcfg.input_width = cfg.depth_input_width;
+        dcfg.input_height = cfg.depth_input_height;
+        dcfg.norm_type = "imagenet";
+        dcfg.num_threads = 4;
+        dcfg.execution_provider = "cpu";
+        return init(dcfg);
+    }
+
+    bool init(const DepthModelConfig& cfg) override {
         cfg_ = cfg;
         Ort::SessionOptions opts;
-        opts.SetIntraOpNumThreads(4);
+        opts.SetIntraOpNumThreads(std::max(1, cfg_.num_threads));
+        opts.SetInterOpNumThreads(1);
         opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+#if __has_include(<nnapi_provider_factory.h>)
+        if (cfg_.execution_provider == "nnapi") {
+            OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
+        }
+#endif
         try {
-            session_ = std::make_unique<Ort::Session>(env_, model_path.c_str(), opts);
+            session_ = std::make_unique<Ort::Session>(env_, cfg_.model_path.c_str(), opts);
         } catch (...) {
+            session_.reset();
             return false;
         }
         return session_ != nullptr;
@@ -31,13 +51,14 @@ public:
     cv::Mat estimate(const cv::Mat& bgr_frame) override {
         if (!session_ || bgr_frame.empty()) return {};
 
-        const int in_w = cfg_.depth_input_width;
-        const int in_h = cfg_.depth_input_height;
+        const int in_w = cfg_.input_width;
+        const int in_h = cfg_.input_height;
         cv::Mat resized, rgb, float_img;
         cv::resize(bgr_frame, resized, cv::Size(in_w, in_h));
         cv::cvtColor(resized, rgb, cv::COLOR_BGR2RGB);
         rgb.convertTo(float_img, CV_32FC3, 1.0 / 255.0);
 
+        const bool use_imagenet = (cfg_.norm_type != "zero_one");
         constexpr float mean[3] = {0.485f, 0.456f, 0.406f};
         constexpr float stdv[3] = {0.229f, 0.224f, 0.225f};
 
@@ -46,7 +67,9 @@ public:
             const cv::Vec3f* row = float_img.ptr<cv::Vec3f>(y);
             for (int x = 0; x < in_w; ++x) {
                 for (int c = 0; c < 3; ++c) {
-                    input_tensor[c * in_h * in_w + y * in_w + x] = (row[x][c] - mean[c]) / stdv[c];
+                    const float v = row[x][c];
+                    input_tensor[c * in_h * in_w + y * in_w + x] =
+                        use_imagenet ? ((v - mean[c]) / stdv[c]) : v;
                 }
             }
         }
@@ -63,8 +86,20 @@ public:
         const char* out_names[] = {out_name.get()};
 
         auto outputs = session_->Run(Ort::RunOptions{nullptr}, in_names, &input_val, 1, out_names, 1);
+        auto out_shape = outputs[0].GetTensorTypeAndShapeInfo().GetShape();
+        int out_h = 0;
+        int out_w = 0;
+        if (out_shape.size() == 3) {
+            out_h = static_cast<int>(out_shape[1]);
+            out_w = static_cast<int>(out_shape[2]);
+        } else if (out_shape.size() == 4) {
+            out_h = static_cast<int>(out_shape[2]);
+            out_w = static_cast<int>(out_shape[3]);
+        }
+        if (out_h <= 0 || out_w <= 0) return {};
+
         const float* depth_data = outputs[0].GetTensorData<float>();
-        cv::Mat raw_depth(in_h, in_w, CV_32FC1, const_cast<float*>(depth_data));
+        cv::Mat raw_depth = cv::Mat(out_h, out_w, CV_32FC1, const_cast<float*>(depth_data)).clone();
 
         cv::Mat full_depth;
         cv::resize(raw_depth, full_depth, bgr_frame.size(), 0, 0, cv::INTER_LINEAR);
@@ -74,7 +109,7 @@ public:
 private:
     Ort::Env env_;
     std::unique_ptr<Ort::Session> session_;
-    PipelineConfig cfg_;
+    DepthModelConfig cfg_;
 };
 
 std::unique_ptr<IDepthEstimator> createDepthAnythingOnnx() {

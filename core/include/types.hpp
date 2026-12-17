@@ -28,11 +28,23 @@ struct ArucoDetection {
     float z_real_meters = 0.0f;
 };
 
+struct DepthModelConfig {
+    std::string id = "default";
+    std::string model_path;
+    int input_width = 256;
+    int input_height = 256;
+    std::string norm_type = "imagenet"; // "imagenet" | "zero_one"
+    int num_threads = 4;
+    std::string execution_provider = "cpu"; // "cpu" | "nnapi"
+};
+
 struct FrameTelemetry {
     int64_t timestamp_ms = 0;
     CalibrationState calibration_state = CalibrationState::NEEDS_RECALIBRATION;
     float scale_factor = 0.0f;
     float inference_ms = 0.0f;
+    float depth_inference_ms = 0.0f;
+    std::string active_depth_model_id = "default";
     float tap_z_meters = -1.0f;
     std::vector<PersonDetection> persons;
     std::vector<ArucoDetection> arucos;

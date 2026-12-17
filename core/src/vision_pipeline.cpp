@@ -33,10 +33,13 @@ FrameTelemetry VisionPipeline::processFrame(
 
     FrameTelemetry telemetry;
     telemetry.timestamp_ms = timestamp_ms;
-    if (bgr_frame.empty()) return telemetry;
+    std::unique_lock<std::mutex> lock(swap_mutex_, std::try_to_lock);
+    if (!lock.owns_lock() || bgr_frame.empty()) return telemetry;
 
     auto persons = detector_ ? detector_->detect(bgr_frame) : std::vector<PersonDetection>{};
+    const auto td0 = std::chrono::steady_clock::now();
     cv::Mat disparity = depth_estimator_ ? depth_estimator_->estimate(bgr_frame) : cv::Mat{};
+    const auto td1 = std::chrono::steady_clock::now();
     auto arucos = calibrator_ ? calibrator_->update(bgr_frame, disparity, timestamp_ms) : std::vector<ArucoDetection>{};
 
     const float scale = calibrator_ ? calibrator_->scaleFactor() : 0.0f;
@@ -68,9 +71,30 @@ FrameTelemetry VisionPipeline::processFrame(
     telemetry.calibration_state = calibrator_ ? calibrator_->state() : CalibrationState::NEEDS_RECALIBRATION;
     telemetry.scale_factor = scale;
     telemetry.inference_ms = std::chrono::duration<float, std::milli>(t1 - t0).count();
+    telemetry.depth_inference_ms = std::chrono::duration<float, std::milli>(td1 - td0).count();
+    telemetry.active_depth_model_id = active_depth_model_id_;
     telemetry.persons = std::move(persons);
     telemetry.arucos = std::move(arucos);
     return telemetry;
+}
+
+bool VisionPipeline::reloadDepthModel(const DepthModelConfig& cfg) {
+    std::lock_guard<std::mutex> lock(swap_mutex_);
+    depth_estimator_.reset();
+    try {
+        auto next_depth = createDepthAnythingOnnx();
+        if (!next_depth || !next_depth->init(cfg)) {
+            return false;
+        }
+        depth_estimator_ = std::move(next_depth);
+        active_depth_model_id_ = cfg.id;
+        if (calibrator_) {
+            calibrator_->reset();
+        }
+        return true;
+    } catch (...) {
+        return false;
+    }
 }
 
 float VisionPipeline::sampleTorsoMedianDisparity(const cv::Mat& disparity_map, const PersonDetection& det) const {

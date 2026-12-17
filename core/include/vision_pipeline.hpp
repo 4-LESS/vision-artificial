@@ -5,6 +5,7 @@
 #include "interfaces/i_detector.hpp"
 #include "types.hpp"
 #include <memory>
+#include <mutex>
 #include <opencv2/core.hpp>
 
 namespace robot_vision {
@@ -25,6 +26,8 @@ public:
         float tap_u_norm = -1.0f,
         float tap_v_norm = -1.0f);
 
+    bool reloadDepthModel(const DepthModelConfig& cfg);
+
 private:
     float sampleTorsoMedianDisparity(const cv::Mat& disparity_map, const PersonDetection& det) const;
 
@@ -33,6 +36,8 @@ private:
     std::unique_ptr<ICalibrator> calibrator_;
     CameraIntrinsics intrinsics_;
     PipelineConfig config_;
+    std::mutex swap_mutex_;
+    std::string active_depth_model_id_ = "default";
 };
 
 std::unique_ptr<IDetector> createYoloOnnxDetector();

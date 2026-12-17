@@ -14,6 +14,7 @@ public:
         const cv::Mat& bgr_frame,
         const cv::Mat& disparity_map,
         int64_t timestamp_ms) = 0;
+    virtual void reset() = 0;
     virtual CalibrationState state() const = 0;
     virtual float scaleFactor() const = 0;
 };
