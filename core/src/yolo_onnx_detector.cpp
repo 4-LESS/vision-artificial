@@ -1,6 +1,9 @@
 #include "interfaces/i_detector.hpp"
 
 #include <onnxruntime_cxx_api.h>
+#if __has_include(<nnapi_provider_factory.h>)
+#include <nnapi_provider_factory.h>
+#endif
 #include <opencv2/dnn.hpp>
 #include <opencv2/imgproc.hpp>
 #include <algorithm>
@@ -15,8 +18,11 @@ public:
     bool init(const std::string& model_path, const PipelineConfig& cfg) override {
         cfg_ = cfg;
         Ort::SessionOptions opts;
-        opts.SetIntraOpNumThreads(2);
+        opts.SetIntraOpNumThreads(4);
         opts.SetGraphOptimizationLevel(GraphOptimizationLevel::ORT_ENABLE_ALL);
+#if __has_include(<nnapi_provider_factory.h>)
+        OrtSessionOptionsAppendExecutionProvider_Nnapi(opts, 0x001);
+#endif
         try {
             session_ = std::make_unique<Ort::Session>(env_, model_path.c_str(), opts);
         } catch (...) {

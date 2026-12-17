@@ -4,8 +4,10 @@ project(robot_vision_jni LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-find_package(OpenCV REQUIRED COMPONENTS core imgproc calib3d objdetect)
-find_package(onnxruntime REQUIRED CONFIG)
+find_package(OpenCV REQUIRED)
+
+set(ONNXRUNTIME_INCLUDE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime/include")
+set(ONNXRUNTIME_LIB "${CMAKE_CURRENT_SOURCE_DIR}/third_party/onnxruntime/lib/${ANDROID_ABI}/libonnxruntime.so")
 
 set(CORE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../../core")
 add_subdirectory("${CORE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/core_build")
@@ -16,7 +18,7 @@ add_library(robot_vision_jni SHARED
 
 target_link_libraries(robot_vision_jni
     robot_vision_core
-    onnxruntime::onnxruntime
+    ${ONNXRUNTIME_LIB}
     ${OpenCV_LIBS}
     android
     log

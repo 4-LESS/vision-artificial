@@ -75,6 +75,13 @@ Java_com_robotvision_vision_NativeVisionEngine_nativeProcessFrame(
         cv::Mat small_bgr;
         cv::resize(depth_vis, small_bgr, cv::Size(256, 256));
         cv::cvtColor(small_bgr, g_last_depth_rgba, cv::COLOR_BGR2RGBA);
+        static int dbg_cnt = 0;
+        if (dbg_cnt++ % 30 == 0) {
+            LOGI("Frame %dx%d | depth_vis %dx%d type=%d | rgba %dx%d cont=%d | infer=%.1fms",
+                 width, height, depth_vis.cols, depth_vis.rows, depth_vis.type(),
+                 g_last_depth_rgba.cols, g_last_depth_rgba.rows,
+                 g_last_depth_rgba.isContinuous() ? 1 : 0, telemetry.inference_ms);
+        }
     }
 
     // Pack flat float array: [state, scale, infer_ms, num_persons, num_arucos, tap_z, ...persons(6), ...arucos(10)]

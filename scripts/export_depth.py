@@ -13,9 +13,9 @@ def main() -> None:
 
     model_id = "depth-anything/Depth-Anything-V2-Small-hf"
     _ = AutoImageProcessor.from_pretrained(model_id)
-    model = AutoModelForDepthEstimation.from_pretrained(model_id).eval().half()
+    model = AutoModelForDepthEstimation.from_pretrained(model_id).eval()
 
-    dummy_input = torch.randn(1, 3, 256, 256, dtype=torch.float16)
+    dummy_input = torch.randn(1, 3, 256, 256, dtype=torch.float32)
 
     class DepthWrapper(torch.nn.Module):
         def __init__(self, inner: torch.nn.Module) -> None:
