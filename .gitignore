@@ -29,6 +29,7 @@ captures/
 __pycache__/
 *.py[cod]
 .venv/
+.venv_win/
 venv/
 *.egg-info/
 
